@@ -1572,6 +1572,17 @@ async function triggerBackupNow(env) {
   ));
 }
 
+// Запускает недельную проверку всех приложений (workflow weekly-check.yml в
+// battle-data-admin-bot: прогон проверок, разбор ошибок, мелкие исправления).
+// Кнопка «Запустить проверку приложений» в «Бэкапах», только владелец проекта.
+async function triggerWeeklyCheck(env) {
+  await ghApi(`/repos/${GITHUB_OWNER}/${DATA_REPO}/actions/workflows/weekly-check.yml/dispatches`, env.GITHUB_TOKEN, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ref: 'main' }),
+  });
+}
+
 // Восстановление кода index.html/battle-admin-bot из снимка
 // (battle-data-admin-bot, вкладка "Восстановление" → "Восстановить код").
 // Клиент по-прежнему сам скачивает zip и распаковывает его через JSZip (это
@@ -1705,7 +1716,7 @@ export default {
       return jsonResponse({ botTokenConfigured, firebaseAdminConfigured, botTokenValid: bot.valid, botUsername: bot.username || null, botId: bot.id || null, botError: bot.error || null, telegramWebhook, gatewayDb });
     }
 
-    const needsGithubToken = ['/backup-now', '/restore-code', '/list-backups', '/download-backup', '/delete-backup', '/delete-backups'].includes(url.pathname);
+    const needsGithubToken = ['/backup-now', '/weekly-check', '/restore-code', '/list-backups', '/download-backup', '/delete-backup', '/delete-backups'].includes(url.pathname);
     if (!env.BOT_TOKEN || !env.FIREBASE_SERVICE_ACCOUNT || (needsGithubToken && !env.GITHUB_TOKEN)) {
       return jsonResponse({ error: 'Worker не настроен (нет секретов)' }, 500);
     }
@@ -2270,6 +2281,21 @@ export default {
       } catch (err) {
         return jsonResponse({ error: 'Не вышло: ' + String((err && err.message) || err).slice(0, 120) }, 502);
       }
+    }
+
+    if (url.pathname === '/weekly-check' && request.method === 'POST') {
+      let body;
+      try { body = await request.json(); } catch { return jsonResponse({ error: 'битый JSON' }, 400); }
+      const verified = await verifyIdentity(body, env);
+      if (!verified.ok) return jsonResponse({ error: 'Проверка личности не прошла: ' + verified.reason }, 401);
+      const requesterRole = await getRole(verified.userId);
+      if (!isSuperadmin(env, verified.userId, requesterRole)) return jsonResponse({ error: 'Только владелец проекта' }, 403);
+      try {
+        await triggerWeeklyCheck(env);
+      } catch (err) {
+        return jsonResponse({ error: 'GitHub отказал: ' + err.message }, 502);
+      }
+      return jsonResponse({ ok: true });
     }
 
     if (url.pathname === '/backup-now' && request.method === 'POST') {

@@ -315,6 +315,55 @@ export function createChatAdmin(deps) {
     return { ok: true, chats: results, game: rec.game, videochat,
       text: `🚫 ${name} заблокирован везде: чатов ${okN} из ${results.length}, ${gameText}, ВидеоЧат ${videochat ? 'закрыт' : 'не получилось'}, устройств заблокировано ${devices.length}.` + (failed.length ? '\n⚠️ В ' + failed.length + ' чат(ах) не вышло: ' + [...new Set(failed.map((f) => f.error))].join('; ') : '') + (results.length === 0 ? '\nВключённых чатов пока нет — бан действует только в игре и ВидеоЧате.' : '') };
   }
+  // ----- бан по расписанию: человек блокируется везде в назначенное время (cron раз в минуту) -----
+  const SCHED_MAX = 200;
+  async function scheduleBan(target, whenMs, opts = {}, actor = { id: null, name: 'панель' }) {
+    const uid = userKeyOf(target && target.id);
+    if (!uid || uid.length < 5) return { ok: false, text: 'Нужен числовой Telegram-id человека (5–15 цифр).' };
+    if (owners.has(uid) || uid === String(deps.botId)) return { ok: false, text: 'Это владелец проекта или сам бот — нельзя.' };
+    const at = Math.round(Number(whenMs));
+    if (!Number.isFinite(at)) return { ok: false, text: 'Не понял время.' };
+    if (at < now() - 60000) return { ok: false, text: 'Это время уже прошло.' };
+    if (at > now() + 366 * DAY_MS) return { ok: false, text: 'Дальше чем на год вперёд не планирую.' };
+    const list = await deps.dbGet(`${GLOBAL}/schedBans`).catch(() => null);
+    const cur = list && typeof list === 'object' ? list : {};
+    if (!cur[uid] && Object.keys(cur).length >= SCHED_MAX) return { ok: false, text: 'В очереди уже ' + SCHED_MAX + ' человек — сначала отмените лишних.' };
+    const rec = { at, reason: cleanText(opts.reason, 200), name: cleanText(target.name, 60) || uid, created: now(), by: actor.id ? String(actor.id) : null, byName: cleanText(actor.name, 60) };
+    if (target.username) rec.username = cleanText(target.username, 40);
+    await deps.dbUpdate({ [`${GLOBAL}/schedBans/${uid}`]: rec });
+    return { ok: true, at, text: '⏰ Бан везде для ' + rec.name + ' (id ' + uid + ') назначен на ' + new Date(at).toISOString().replace('T', ' ').slice(0, 16) + ' UTC.' };
+  }
+  async function listScheduledBans() {
+    const list = await deps.dbGet(`${GLOBAL}/schedBans`).catch(() => null);
+    if (!list || typeof list !== 'object') return [];
+    return Object.entries(list).filter(([id, r]) => /^\d{5,15}$/.test(id) && r && typeof r === 'object' && Number.isFinite(Number(r.at)))
+      .map(([id, r]) => ({ id, at: Number(r.at), reason: String(r.reason || ''), name: String(r.name || id), username: r.username ? String(r.username) : '', byName: String(r.byName || '') }))
+      .sort((a, b) => a.at - b.at);
+  }
+  async function cancelScheduledBan(id) {
+    const uid = userKeyOf(id);
+    if (!uid) return { ok: false, text: 'Нужен числовой id.' };
+    const rec = await deps.dbGet(`${GLOBAL}/schedBans/${uid}`).catch(() => null);
+    if (!rec) return { ok: false, text: 'Для этого человека бан по расписанию не назначен.' };
+    await deps.dbUpdate({ [`${GLOBAL}/schedBans/${uid}`]: null });
+    return { ok: true, text: 'Отменено: бан по расписанию для id ' + uid + ' больше не будет выполнен.' };
+  }
+  // Выполнить то, чьё время пришло (вызывается из sweepAll). Не больше 3 за проход: бан везде делает много подзапросов.
+  async function runDueBans() {
+    const due = (await listScheduledBans()).filter((x) => x.at <= now()).slice(0, 3);
+    let n = 0;
+    for (const x of due) {
+      // сначала снимаем запись — иначе при сбое посередине человек был бы забанен повторно каждую минуту
+      await deps.dbUpdate({ [`${GLOBAL}/schedBans/${x.id}`]: null }).catch(() => {});
+      let r;
+      try { r = await globalBan({ id: x.id, name: x.name, username: x.username }, { reason: x.reason || 'бан по расписанию' }, { id: null, name: 'расписание' }); }
+      catch { r = { ok: false, text: 'ошибка при выполнении' }; }
+      if (r.ok) n++;
+      await deps.dbUpdate({ [`${GLOBAL}/schedLog/${now()}_${x.id}`]: { id: x.id, name: x.name, at: now(), ok: !!r.ok, text: String(r.text || '').slice(0, 300) } }).catch(() => {});
+    }
+    return n;
+  }
+
   async function globalUnban(target, actor = { id: null, name: 'панель' }) {
     const uid = userKeyOf(target && target.id);
     if (!uid) return { ok: false, text: 'Нужен числовой Telegram-id.' };
@@ -447,6 +496,7 @@ export function createChatAdmin(deps) {
   // Раз в минуту (cron Worker'а): пройтись по включённым чатам. Возвращает, сколько человек выгнано.
   async function sweepAll() {
     let total = 0;
+    await runDueBans().catch(() => 0); // бан по расписанию: у кого пришло время
     await warns.sweep().catch(() => 0); // истёкшие предупреждения администрации: пометить и уведомить (не зависит от списка чатов)
     const all = [...(await listEnabledChats()), ...(await listTenantChats())];
     const PER_RUN = 20; // лимит подзапросов на одно обращение: чатов больше — каждую минуту берём следующую порцию
@@ -1086,5 +1136,5 @@ export function createChatAdmin(deps) {
     return true;
   }
 
-  return { applyBlacklist, onMessage, onChannelPost, onChatMember, onMyChatMember, onCallback, sweepCaptcha, sweepAll, act, applySetting, enable, disable, globalBan, globalUnban, getMeta, cfgOf, memberStatus, invalidate: (k) => metaCache.delete(k) };
+  return { applyBlacklist, onMessage, onChannelPost, onChatMember, onMyChatMember, onCallback, sweepCaptcha, sweepAll, scheduleBan, listScheduledBans, cancelScheduledBan, runDueBans, act, applySetting, enable, disable, globalBan, globalUnban, getMeta, cfgOf, memberStatus, invalidate: (k) => metaCache.delete(k) };
 }

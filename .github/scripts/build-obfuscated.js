@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds public/admin.html (minified+mangled) from src/admin.html.
+// Builds public/admin.html and public/owner.html (minified+mangled, two modes of the same page) from src/admin.html.
 //
 // - Reads src/admin.html.
 // - Finds every inline <script>...</script> block that does NOT have a
@@ -25,8 +25,13 @@ const crypto = require('crypto');
 const { minify } = require('terser');
 
 const SRC_PATH = path.join(__dirname, '..', '..', 'src', 'admin.html');
-const OUT_PATH = path.join(__dirname, '..', '..', 'public', 'admin.html');
-const BUILD_ID_PATH = path.join(__dirname, '..', '..', 'public', 'build-id.json');
+const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
+// Одна страница в двух видах (панель v5.66): «terminal» — только чаты, «owner» — закрытая панель владельца (Тролль-Баттл, ВидеоЧат, Лаунчер, VPN).
+// Вид подставляется в исходник вместо '__PANEL_MODE__'; у каждой страницы свой файл метки сборки рядом (её читает автообновление).
+const VARIANTS = [
+  { mode: 'terminal', out: 'admin.html', idFile: 'build-id.json' },
+  { mode: 'owner', out: 'owner.html', idFile: 'owner-build-id.json' },
+];
 
 const HEADER_COMMENT = `<!--
   AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.
@@ -42,7 +47,9 @@ const HEADER_COMMENT = `<!--
 // its attributes exactly as they were.
 const SCRIPT_BLOCK_RE = /<script((?:(?!src=)[^>])*)>([\s\S]*?)<\/script>/gi;
 
-async function main() {
+async function buildVariant(variant) {
+  const OUT_PATH = path.join(PUBLIC_DIR, variant.out);
+  const BUILD_ID_PATH = path.join(PUBLIC_DIR, variant.idFile);
   const srcHtml = fs.readFileSync(SRC_PATH, 'utf8');
 
   // The id is a hash of the source itself (same source -> same id), the time
@@ -51,7 +58,7 @@ async function main() {
   // terser sees plain constants. The build fails if the placeholders are
   // missing or duplicated: without them the panel would silently lose its
   // auto-update.
-  const buildId = crypto.createHash('sha256').update(srcHtml).digest('hex').slice(0, 12);
+  const buildId = crypto.createHash('sha256').update(srcHtml).update(variant.mode).digest('hex').slice(0, 12);
   // Повторная сборка того же исходника (запуск workflow вручную) не должна
   // менять ни страницу, ни build-id.json — иначе в main появлялся бы пустой
   // коммит-«обновление»: берём время прошлой сборки с тем же id.
@@ -60,16 +67,21 @@ async function main() {
     const prev = JSON.parse(fs.readFileSync(BUILD_ID_PATH, 'utf8'));
     if (prev && prev.id === buildId && Number.isFinite(prev.t) && prev.t > 0) builtAt = prev.t;
   } catch (e) { /* первой сборки ещё нет или файл повреждён — берём текущее время */ }
-  for (const placeholder of ["'__BUILD_ID__'", "'__BUILD_TIME__'"]) {
+  for (const placeholder of ["'__BUILD_ID__'", "'__BUILD_TIME__'", "'__PANEL_MODE__'"]) {
     const count = srcHtml.split(placeholder).length - 1;
     if (count !== 1) {
       console.error(`Build failed: ${placeholder} must appear exactly once in src/admin.html, found ${count}.`);
       process.exit(1);
     }
   }
-  const html = srcHtml
+  let html = srcHtml
     .replace("'__BUILD_ID__'", `'${buildId}'`)
-    .replace("'__BUILD_TIME__'", `'${builtAt}'`);
+    .replace("'__BUILD_TIME__'", `'${builtAt}'`)
+    .replace("'__PANEL_MODE__'", `'${variant.mode}'`);
+  if (variant.mode === 'owner') {
+    // подпись страницы владельца: в заголовке вкладки и в шапке меню
+    html = html.replace(/<title>[^<]*<\/title>/, '<title>Ghost Shell · Владелец</title>').replace(' TERMINAL <span class="brand-version"', ' OWNER <span class="brand-version"');
+  }
   // Human-readable version (only for the JSON file, handy to see what is live).
   const versionMatch = srcHtml.match(/id="admin-version"[^>]*>[^<]*?(v\d+\.\d+(?:\.\d+)?)/);
 
@@ -141,7 +153,9 @@ async function main() {
   console.log(`Wrote ${OUT_PATH} (${finalHtml.length} bytes) from ${SRC_PATH} (${html.length} bytes), ${matches.length} inline script block(s) processed.`);
 }
 
-main().catch((err) => {
+(async () => {
+  for (const v of VARIANTS) await buildVariant(v);
+})().catch((err) => {
   console.error('Build script crashed:', err);
   process.exit(1);
 });

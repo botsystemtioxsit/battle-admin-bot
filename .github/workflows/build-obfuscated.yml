@@ -35,11 +35,12 @@ jobs:
       - name: Build minified+mangled admin.html
         run: node .github/scripts/build-obfuscated.js
 
-      - name: Validate generated admin.html
+      - name: Validate generated pages (admin.html and owner.html)
         run: |
           node -e "
           const fs = require('fs');
-          const html = fs.readFileSync('public/admin.html', 'utf8');
+          for (const file of ['public/admin.html', 'public/owner.html']) {
+          const html = fs.readFileSync(file, 'utf8');
           const scripts = [...html.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
           let hadError = false;
           scripts.forEach((s,i) => { try { new Function(s); } catch(e) { console.log('Script', i, 'error:', e.message); hadError = true; } });
@@ -48,8 +49,10 @@ jobs:
           const closeCount = (noComments.match(/<\/div>/g)||[]).length;
           console.log('div open/close:', openCount, closeCount);
           if (openCount !== closeCount) hadError = true;
-          if (hadError) { console.log('VALIDATION FAILED'); process.exit(1); }
-          console.log('VALIDATION PASSED');
+          if (hadError) { console.log('VALIDATION FAILED', file); process.exit(1); }
+          if (!html.includes(file.endsWith('owner.html') ? \"'owner'\" : \"'terminal'\")) { console.log('mode not stamped in', file); process.exit(1); }
+          console.log('VALIDATION PASSED', file);
+          }
           "
 
       - name: Compare div balance against source
@@ -66,9 +69,10 @@ jobs:
           }
           const src = divCounts('src/admin.html');
           const gen = divCounts('public/admin.html');
+          const gen2 = divCounts('public/owner.html');
           console.log('src/admin.html div open/close:', src.open, src.close);
           console.log('public/admin.html div open/close:', gen.open, gen.close);
-          if (src.open !== gen.open || src.close !== gen.close) {
+          if (src.open !== gen.open || src.close !== gen.close || src.open !== gen2.open || src.close !== gen2.close) {
             console.log('MISMATCH between source and generated output');
             process.exit(1);
           }
@@ -79,6 +83,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add public/admin.html public/build-id.json
+          git add public/admin.html public/build-id.json public/owner.html public/owner-build-id.json
           git diff --cached --quiet || git commit -m "Auto-build: minify+mangle admin.html from src/admin.html, stamp build-id.json [skip ci]"
           git push

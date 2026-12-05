@@ -669,12 +669,15 @@ const TELEGRAM_ALLOWED_UPDATES = ['message', 'callback_query', 'chat_member', 'm
 // Кнопка «Открыть админ-панель» в /start и /admin (тот же адрес, что и в
 // telegram-serverless/handlers/message.js)
 const ADMIN_PANEL_URL = 'https://botsystemtioxsit.github.io/battle-admin-bot/public/admin.html';
+// Закрытая панель владельца (Тролль-Баттл, ВидеоЧат, Лаунчер, VPN): тот же код, другая сборка, пускает только владельца проекта (OWNER_IDS)
+const OWNER_PANEL_URL = 'https://botsystemtioxsit.github.io/battle-admin-bot/public/owner.html';
 // Заявка живёт 5 минут на стороне страницы; с запасом на разницу часов
 const LOGIN_REQUEST_TTL_MS = 10 * 60 * 1000;
 const LOGIN_APPS = {
   game: { emoji: '🎮', name: 'ИГРУ' },
   admin: { emoji: '🛠', name: 'АДМИН-ПАНЕЛЬ' },
   videochat: { emoji: '📹', name: 'ВИДЕОЧАТ' },
+  owner: { emoji: '👑', name: 'ПАНЕЛЬ ВЛАДЕЛЬЦА' },
 };
 
 // Метка устройства попадает в сообщение бота — только короткий безопасный
@@ -688,7 +691,7 @@ function safeDeviceLabel(value) {
 // и прочие ключи прототипа дали бы мусор в тексте)
 function loginApp(req) {
   const key = req && req.app;
-  return key === 'game' || key === 'admin' || key === 'videochat' ? LOGIN_APPS[key] : null;
+  return key === 'game' || key === 'admin' || key === 'videochat' || key === 'owner' ? LOGIN_APPS[key] : null;
 }
 
 function loginRequestTitle(req) {
@@ -783,6 +786,11 @@ async function notifyLoginRequest(env, telegramId, requestId, origin) {
   if (!req || req.status !== 'pending') throw new Error('заявка не найдена или уже обработана');
   if (Date.now() - (req.requestedAt || 0) > 5 * 60 * 1000) throw new Error('заявка устарела');
   if (req.notifiedAt) return { alreadyNotified: true };
+  // Вход в панель владельца: сообщение и подтверждение — только владельцу проекта; чужая заявка сразу отклоняется, ничего не отправляется
+  if (req.app === 'owner' && !ownerIds(env).has(String(telegramId))) {
+    await fetch(reqUrl, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'denied', notifiedAt: Date.now(), deniedBy: 'owner-only' }) });
+    return { sent: false, ownerOnly: true };
+  }
   await fetch(reqUrl, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notifiedAt: Date.now() }) });
   // получатель кнопок — этот Worker; без этого «Разрешить» ничего не сделает
   await ensureTelegramWebhook(env, origin);
@@ -819,7 +827,7 @@ async function handleLoginCallback(env, query) {
     resultText = 'Запрос уже обработан или устарел.';
     await answer(resultText);
   } else {
-    const approved = m[1] === 'la';
+    const approved = m[1] === 'la' && !(req.app === 'owner' && !ownerIds(env).has(fromId));
     const patch = await dbWrite(env, `/users/${fromId}/loginRequests/${m[2]}.json`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -1207,6 +1215,15 @@ async function handleBotMessage(env, message) {
     });
   } else if (command === '/start') {
     await tgApi(env, 'sendMessage', { chat_id: chatId, ...ecosystemMessage() });
+  } else if (command === '/owner') {
+    // закрытая панель владельца: другим — ни слова (команды нет ни в меню, ни в /help)
+    if (ownerIds(env).has(String(chatId))) {
+      await tgApi(env, 'sendMessage', {
+        chat_id: chatId,
+        text: '👑 Панель владельца: Тролль-Баттл, ВидеоЧат, Лаунчер и VPN. Заходит только владелец проекта.',
+        reply_markup: { inline_keyboard: [[{ text: '👑 Открыть панель владельца', web_app: { url: `${OWNER_PANEL_URL}?v=${Date.now()}` } }]] },
+      });
+    }
   } else if (command === '/admin') {
     await tgApi(env, 'sendMessage', {
       chat_id: chatId,

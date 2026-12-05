@@ -159,6 +159,31 @@ r = await panel({ initData: initData(100), action: 'gban', userId: '../x' });
 t('бан везде: плохой id — 400', r.status === 400, r);
 r = await panel({ initData: initData(100), action: 'ungban', userId: GV });
 t('разбан везде: игра снова active, ВидеоЧат открыт, запись убрана', r.json.ok === true && db.users[GV].status === 'active' && !(db.videochat.bans || {})[GV] && !(db.chatAdmin._global.bans || {})[GV], { r, u: db.users[GV], vc: db.videochat });
+// ----- вход в панель владельца: заявки только от владельца -----
+{
+  const post = async (uid, rid) => (await worker.fetch(new Request('https://gw.test/login-notify', { method: 'POST', body: JSON.stringify({ telegramId: uid, requestId: rid }) }), env)).json();
+  db.users['300'] = { firstName: 'Чужой', role: 'admin', loginRequests: { rA: { status: 'pending', requestedAt: Date.now(), app: 'owner', device: 'Chrome' } } };
+  db.users[OWNER] = db.users[OWNER] || { firstName: 'Владелец', role: 'superadmin' };
+  db.users[OWNER].loginRequests = { rB: { status: 'pending', requestedAt: Date.now(), app: 'owner', device: 'Chrome' }, rC: { status: 'pending', requestedAt: Date.now(), app: 'admin', device: 'Chrome' } };
+  tg.length = 0;
+  let o = await post('300', 'rA');
+  t('панель владельца: заявка не от владельца — сообщение не уходит', o.sent === false && o.ownerOnly === true && !tg.some((c) => c.method === 'sendMessage'), { o, tg });
+  tg.length = 0;
+  o = await post(OWNER, 'rB');
+  const sent = tg.find((c) => c.method === 'sendMessage');
+  t('панель владельца: заявка владельца — сообщение приходит ему, с пометкой «ПАНЕЛЬ ВЛАДЕЛЬЦА»', o.sent === true && sent && String(sent.payload.chat_id) === OWNER && /ПАНЕЛЬ ВЛАДЕЛЬЦА/.test(sent.payload.text), { o, sent });
+  tg.length = 0;
+  o = await post(OWNER, 'rC');
+  t('обычный вход в админ-панель по-прежнему работает', o.sent === true && /АДМИН-ПАНЕЛЬ/.test(tg.find((c) => c.method === 'sendMessage').payload.text), o);
+  // /owner в личке: владельцу — кнопка панели, чужому — тишина
+  tg.length = 0;
+  await hook({ update_id: 5001, message: { message_id: 1, chat: { id: Number(OWNER), type: 'private' }, from: { id: Number(OWNER), first_name: 'В' }, text: '/owner' } });
+  const ob = tg.find((c) => c.method === 'sendMessage');
+  t('/owner: владельцу приходит кнопка панели владельца', ob && ob.payload.reply_markup.inline_keyboard[0][0].web_app.url.includes('/owner.html'), tg);
+  tg.length = 0;
+  await hook({ update_id: 5002, message: { message_id: 2, chat: { id: 300, type: 'private' }, from: { id: 300, first_name: 'Ч' }, text: '/owner' } });
+  t('/owner: не владельцу — полная тишина', !tg.some((c) => c.method === 'sendMessage'), tg);
+}
 // ----- бан по расписанию -----
 {
   const SB = '4000000002', SB2 = '4000000003';

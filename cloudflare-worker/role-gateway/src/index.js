@@ -2175,6 +2175,15 @@ export default {
           const cur = rr.ok ? ((await rr.json()) || {}) : {};
           return jsonResponse({ ok: true, enabled: cur.enabled !== false, chats: Object.keys(cur.chats || {}).filter((k) => /^-100\d{5,14}$/.test(k)) });
         }
+        // Бан по расписанию (только владелец проекта): sched-add {userId, at (мс), name?, username?, reason?} · sched-list · sched-cancel {userId}
+        if (action === 'sched-add' || action === 'sched-list' || action === 'sched-cancel') {
+          const actor = { id: verified.userId, name: 'панель' };
+          if (action === 'sched-list') return jsonResponse({ ok: true, list: await ca.listScheduledBans() });
+          const uid = userKeyOf(body.userId);
+          if (!uid) return jsonResponse({ error: 'нужен userId (цифры)' }, 400);
+          if (action === 'sched-cancel') return jsonResponse(await ca.cancelScheduledBan(uid));
+          return jsonResponse(await ca.scheduleBan({ id: uid, name: chatCleanText(body.name, 60), username: chatCleanText(body.username, 40) }, Number(body.at), { reason: chatCleanText(body.reason, 200) }, actor));
+        }
         if (action === 'gban' || action === 'ungban') {
           const uid = userKeyOf(body.userId);
           if (!uid) return jsonResponse({ error: 'нужен userId (цифры)' }, 400);

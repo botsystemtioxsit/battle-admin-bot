@@ -159,6 +159,39 @@ r = await panel({ initData: initData(100), action: 'gban', userId: '../x' });
 t('бан везде: плохой id — 400', r.status === 400, r);
 r = await panel({ initData: initData(100), action: 'ungban', userId: GV });
 t('разбан везде: игра снова active, ВидеоЧат открыт, запись убрана', r.json.ok === true && db.users[GV].status === 'active' && !(db.videochat.bans || {})[GV] && !(db.chatAdmin._global.bans || {})[GV], { r, u: db.users[GV], vc: db.videochat });
+// ----- бан по расписанию -----
+{
+  const SB = '4000000002', SB2 = '4000000003';
+  db.users[SB] = { firstName: 'Петя', status: 'active', role: 'user' };
+  const inFuture = Date.now() + 3600_000;
+  let rr = await panel({ initData: initData(200), action: 'sched-add', userId: SB, at: inFuture });
+  t('бан по расписанию: админ (не владелец) — 403, ничего не записано', rr.status === 403 && !(db.chatAdmin._global || {}).schedBans, rr);
+  rr = await panel({ initData: initData(100), action: 'sched-add', userId: SB, at: inFuture, name: 'Петя', reason: 'не читал правила' });
+  t('бан по расписанию: назначен, в игре пока всё в порядке', rr.json.ok === true && db.chatAdmin._global.schedBans[SB].at === Math.round(inFuture) && db.users[SB].status === 'active', rr);
+  rr = await panel({ initData: initData(100), action: 'sched-add', userId: SB2, at: Date.now() - 3600_000 });
+  t('бан по расписанию: время в прошлом отклонено', rr.json.ok === false && !(db.chatAdmin._global.schedBans || {})[SB2], rr);
+  rr = await panel({ initData: initData(100), action: 'sched-add', userId: String(OWNER), at: inFuture });
+  t('бан по расписанию: владельца нельзя', rr.json.ok === false, rr);
+  rr = await panel({ initData: initData(100), action: 'sched-add', userId: '../x', at: inFuture });
+  t('бан по расписанию: плохой id — 400', rr.status === 400, rr);
+  rr = await panel({ initData: initData(100), action: 'sched-list' });
+  t('бан по расписанию: виден в списке', rr.json.ok === true && rr.json.list.length === 1 && rr.json.list[0].id === SB && rr.json.list[0].reason === 'не читал правила', rr);
+  rr = await panel({ initData: initData(100), action: 'sched-cancel', userId: SB });
+  t('бан по расписанию: отмена убирает запись', rr.json.ok === true && !(db.chatAdmin._global.schedBans || {})[SB], rr);
+  rr = await panel({ initData: initData(100), action: 'sched-cancel', userId: SB });
+  t('бан по расписанию: повторная отмена — понятный отказ', rr.json.ok === false, rr);
+  // время пришло: cron выполняет «бан везде» и убирает запись
+  await panel({ initData: initData(100), action: 'sched-add', userId: SB, at: Date.now() + 1500, name: 'Петя', reason: 'не читал правила' });
+  await panel({ initData: initData(100), action: 'enable', chatId: CHAT });
+  let w2; tg.length = 0;
+  await worker.scheduled({ cron: '* * * * *' }, env, { waitUntil: (p) => { w2 = p; } }); if (w2) await w2;
+  t('бан по расписанию: раньше срока cron ничего не делает', db.users[SB].status === 'active' && !!db.chatAdmin._global.schedBans[SB], db.chatAdmin._global);
+  await new Promise((res) => setTimeout(res, 1700));
+  await worker.scheduled({ cron: '* * * * *' }, env, { waitUntil: (p) => { w2 = p; } }); if (w2) await w2;
+  t('бан по расписанию: в срок — бан везде выполнен, запись снята', db.users[SB].status === 'banned' && !(db.chatAdmin._global.schedBans || {})[SB] && tg.some((c) => c.method === 'banChatMember' && c.payload.user_id === Number(SB)), { u: db.users[SB], g: db.chatAdmin._global });
+  t('бан по расписанию: итог записан в журнал расписания', Object.values(db.chatAdmin._global.schedLog || {}).some((x) => x.id === SB && x.ok === true), db.chatAdmin._global.schedLog);
+  await panel({ initData: initData(100), action: 'ungban', userId: SB });
+}
 r = await panel({ initData: initData(100), action: 'disable', chatId: CHAT });
 t('/chat-admin disable', r.json.ok === true && db.chatAdmin[KEY].meta.enabled === false, r);
 r = await panel({ initData: initData(100), action: 'enable', chatId: '../../users' });

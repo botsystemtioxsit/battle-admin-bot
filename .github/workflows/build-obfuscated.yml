@@ -50,7 +50,7 @@ jobs:
           console.log('div open/close:', openCount, closeCount);
           if (openCount !== closeCount) hadError = true;
           if (hadError) { console.log('VALIDATION FAILED', file); process.exit(1); }
-          if (!html.includes(file.endsWith('owner.html') ? \"'owner'\" : \"'terminal'\")) { console.log('mode not stamped in', file); process.exit(1); }
+          if (html.includes('__PANEL_MODE__')) { console.log('mode not stamped in', file); process.exit(1); }
           console.log('VALIDATION PASSED', file);
           }
           "

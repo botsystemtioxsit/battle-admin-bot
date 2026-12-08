@@ -183,6 +183,12 @@ t('разбан везде: игра снова active, ВидеоЧат отк�
   tg.length = 0;
   await hook({ update_id: 5002, message: { message_id: 2, chat: { id: 300, type: 'private' }, from: { id: 300, first_name: 'Ч' }, text: '/owner' } });
   t('/owner: не владельцу — полная тишина', !tg.some((c) => c.method === 'sendMessage'), tg);
+
+  // /chats в личке: любому — кнопка страницы владельцев чатов
+  tg.length = 0;
+  await hook({ update_id: 5003, message: { message_id: 3, chat: { id: 300, type: 'private' }, from: { id: 300, first_name: 'Ч' }, text: '/chats' } });
+  const cb2 = tg.find((c) => c.method === 'sendMessage');
+  t('/chats: любому приходит кнопка «Мои чаты»', cb2 && cb2.payload.reply_markup.inline_keyboard[0][0].web_app.url.includes('/chats.html'), tg);
 }
 // ----- бан по расписанию -----
 {

@@ -31,6 +31,7 @@ const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
 const VARIANTS = [
   { mode: 'terminal', out: 'admin.html', idFile: 'build-id.json' },
   { mode: 'owner', out: 'owner.html', idFile: 'owner-build-id.json' },
+  { mode: 'chats', out: 'chats.html', idFile: 'chats-build-id.json' }, // v5.68: страница владельцев чатов
 ];
 
 const HEADER_COMMENT = `<!--

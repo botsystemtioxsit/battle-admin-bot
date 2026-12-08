@@ -670,6 +670,7 @@ const TELEGRAM_ALLOWED_UPDATES = ['message', 'callback_query', 'chat_member', 'm
 // telegram-serverless/handlers/message.js)
 const ADMIN_PANEL_URL = 'https://botsystemtioxsit.github.io/battle-admin-bot/public/admin.html';
 // Закрытая панель владельца (Тролль-Баттл, ВидеоЧат, Лаунчер, VPN): тот же код, другая сборка, пускает только владельца проекта (OWNER_IDS)
+const CHATS_PANEL_URL = 'https://botsystemtioxsit.github.io/battle-admin-bot/public/chats.html';
 const OWNER_PANEL_URL = 'https://botsystemtioxsit.github.io/battle-admin-bot/public/owner.html';
 // Заявка живёт 5 минут на стороне страницы; с запасом на разницу часов
 const LOGIN_REQUEST_TTL_MS = 10 * 60 * 1000;
@@ -1085,6 +1086,7 @@ const BOT_COMMANDS_PRIVATE = [
   { command: 'video', description: 'Открыть ВидеоЧат' },
   { command: 'game', description: 'Открыть Тролль-Баттл' },
   { command: 'launcher', description: 'Скачать Ghost Shell Launcher для Windows' },
+  { command: 'chats', description: 'Мои чаты: статистика и настройки бота' },
   { command: 'admin', description: 'Админ-панель (для команды)' },
   { command: 'requests', description: 'Ожидающие запросы на вход' },
   { command: 'help', description: 'Помощь' },
@@ -1224,6 +1226,13 @@ async function handleBotMessage(env, message) {
         reply_markup: { inline_keyboard: [[{ text: '👑 Открыть панель владельца', web_app: { url: `${OWNER_PANEL_URL}?v=${Date.now()}` } }]] },
       });
     }
+  } else if (command === '/chats') {
+    // страница владельца чата (chats.html): открыть может кто угодно, но увидит только чаты, где он создатель или управляющий
+    await tgApi(env, 'sendMessage', {
+      chat_id: chatId,
+      text: '💬 Мои чаты — статистика, события, участники и настройки бота в ваших чатах. Здесь видны только чаты, которые вы подключили (создатель чата) или где вам дали доступ.\n\nКак подключить чат: добавьте меня в чат, сделайте администратором и напишите в чате /admin_on.',
+      reply_markup: { inline_keyboard: [[{ text: '💬 Открыть «Мои чаты»', web_app: { url: `${CHATS_PANEL_URL}?v=${Date.now()}` } }]] },
+    });
   } else if (command === '/admin') {
     await tgApi(env, 'sendMessage', {
       chat_id: chatId,
@@ -1233,7 +1242,7 @@ async function handleBotMessage(env, message) {
   } else if (command === '/help') {
     await tgApi(env, 'sendMessage', {
       chat_id: chatId,
-      text: 'Терминал экосистемы TIOXSIT.\n\n/start — главное меню и все наши проекты\n/apps — все проекты экосистемы\n/video — открыть ВидеоЧат\n/game — открыть Тролль-Баттл\n/launcher — скачать Ghost Shell Launcher\n/admin — админ-панель (для команды)\n/requests — ожидающие запросы на вход\n\nКод устройства из приложения (6 символов) просто отправь сюда сообщением — устройство подключится к твоему аккаунту.\n\nКогда кто-то запрашивает вход в твой аккаунт (в игре, в ВидеоЧате или в панели), бот пишет сюда с кнопками «Разрешить» и «Отклонить».\n\nВидеозвонки для Telegram-чатов: добавь бота в группу и сделай его администратором (права не нужны), администратор группы пишет там /connect, потом любой участник — /call.',
+      text: 'Терминал экосистемы TIOXSIT.\n\n/start — главное меню и все наши проекты\n/apps — все проекты экосистемы\n/chats — мои чаты (статистика и настройки бота)\n/video — открыть ВидеоЧат\n/game — открыть Тролль-Баттл\n/launcher — скачать Ghost Shell Launcher\n/admin — админ-панель (для команды)\n/requests — ожидающие запросы на вход\n\nКод устройства из приложения (6 символов) просто отправь сюда сообщением — устройство подключится к твоему аккаунту.\n\nКогда кто-то запрашивает вход в твой аккаунт (в игре, в ВидеоЧате или в панели), бот пишет сюда с кнопками «Разрешить» и «Отклонить».\n\nВидеозвонки для Telegram-чатов: добавь бота в группу и сделай его администратором (права не нужны), администратор группы пишет там /connect, потом любой участник — /call.',
     });
   } else if (command === '/requests') {
     const fromId = String((message.from && message.from.id) || '');

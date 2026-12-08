@@ -1022,4 +1022,36 @@ const rmsg = (from, text, to) => msg(from, text, reply(to));
   t('устройства: при разбане метки снимаются', e.side.devUnban.length === 1 && e.side.devUnban[0].tags.length === 2, e.side.devUnban);
 }
 console.log(bad ? 'FAILED ' + bad : 'ALL PASS');
+
+// ---------- чужой чат: владельцу приходит запрос «Включить», кнопка включает без захода в чат ----------
+{
+  const e = makeEnv();
+  const grp = { id: -1009998887776, type: 'supergroup', title: 'Чужой чат' };
+  const mc = (from, status) => ({ my_chat_member: { chat: grp, from: { id: Number(from), first_name: 'Вася' }, new_chat_member: { status, user: { id: Number(BOT) } } } });
+  await e.ca.onMyChatMember(mc('555', 'administrator'));
+  const dm = e.calls.filter((c) => c.method === 'sendMessage' && c.payload.chat_id === Number(OWNER));
+  t('чужой чат: владельцу ушло сообщение с кнопкой', dm.length === 1 && /ow:on:-1009998887776/.test(JSON.stringify(dm[0].payload.reply_markup)), dm);
+  t('чужой чат: запись в inbox', e.db.root.chatAdmin?._global?.inbox?.['-1009998887776']?.title === 'Чужой чат');
+  await e.ca.onMyChatMember(mc('555', 'administrator'));
+  t('повтор того же состояния не шлёт второй раз', e.calls.filter((c) => c.method === 'sendMessage' && c.payload.chat_id === Number(OWNER)).length === 1);
+  const cb = (from, data) => ({ id: 'q', from: { id: Number(from) }, data, message: { chat: { id: Number(from) }, message_id: 5 } });
+  await e.ca.onCallback(cb('555', 'ow:on:-1009998887776'));
+  t('чужой человек нажать «Включить» не может', !e.db.root.chatAdmin['-1009998887776']?.meta?.enabled);
+  await e.ca.onCallback(cb(OWNER, 'ow:on:-1009998887776'));
+  const meta = e.db.root.chatAdmin['-1009998887776'].meta;
+  t('владелец включил чат кнопкой', meta.enabled === true && meta.enabledBy === OWNER && meta.title === 'Чужой чат', meta);
+  t('чат попал в список владельца', !!e.db.root.chatAdmin._global.chats['-1009998887776']);
+  t('inbox очищен', !Object.keys(e.db.root.chatAdmin._global.inbox || {}).length);
+  const e2 = makeEnv();
+  await e2.ca.onMyChatMember(mc(OWNER, 'administrator'));
+  t('владелец сам добавил — запрос не нужен', !e2.calls.some((c) => c.method === 'sendMessage' && c.payload.reply_markup));
+  await e.ca.onMyChatMember(mc('555', 'left'));
+  const e3 = makeEnv();
+  await e3.ca.onMyChatMember(mc('555', 'member'));
+  await e3.ca.onMyChatMember(mc('555', 'kicked'));
+  t('бота убрали — запись убрана', !Object.keys(e3.db.root.chatAdmin?._global?.inbox || {}).length);
+  await e3.ca.onMyChatMember(mc('555', 'member'));
+  await e3.ca.onCallback(cb(OWNER, 'ow:no:-1009998887776'));
+  t('«Не нужно» убирает запись и ничего не включает', !Object.keys(e3.db.root.chatAdmin._global.inbox || {}).length && !e3.db.root.chatAdmin['-1009998887776']?.meta?.enabled);
+}
 process.exit(bad ? 1 : 0);

@@ -430,7 +430,30 @@ export function createChatAdmin(deps) {
     await say(chat.id, text);
   }
   // Нажатие кнопки «Я не бот». true — это наша кнопка (дальше по цепочке не идёт).
+  // Кнопки «Включить / Не нужно» в личном сообщении владельцу проекта о новом чате. Личность — только по query.from.id (подпись Telegram).
+  async function onOwnerCallback(query) {
+    const m = /^ow:(on|no):(-?\d{5,20})$/.exec(String(query && query.data || ''));
+    if (!m) return false;
+    const answer = (text, alert = false) => deps.tg('answerCallbackQuery', { callback_query_id: query.id, text, show_alert: alert });
+    const fid = query.from && userKeyOf(query.from.id);
+    if (!fid || !owners.has(fid)) { await answer('Это кнопка для владельца проекта.', true); return true; }
+    const chatKey = chatKeyOf(m[2]);
+    if (!chatKey) { await answer('Неверный номер чата.', true); return true; }
+    const edit = (t) => query.message ? deps.tg('editMessageText', { chat_id: query.message.chat.id, message_id: query.message.message_id, text: t }).catch(() => {}) : null;
+    const item = await deps.dbGet(`${GLOBAL}/inbox/${chatKey}`).catch(() => null);
+    if (m[1] === 'no') { await deps.dbUpdate({ [`${GLOBAL}/inbox/${chatKey}`]: null }).catch(() => {}); await answer('Хорошо, не включаю.'); await edit('🚫 Не включено.'); return true; }
+    if (!item || typeof item !== 'object') { await answer('Запись уже неактуальна (бота убрали или уже включили).', true); await edit('ℹ️ Запись неактуальна.'); return true; }
+    const chat = { id: Number(chatKey), title: item.title, type: ['group', 'supergroup', 'channel'].includes(item.type) ? item.type : 'supergroup' };
+    const admin = await enable(chat, query.from);
+    await deps.dbUpdate({ [`${GLOBAL}/inbox/${chatKey}`]: null }).catch(() => {});
+    if (deps.onEnabled) { try { await deps.onEnabled(); } catch { /* вебхук проверит /health */ } }
+    await answer('✅ Включено');
+    await edit(`✅ «${cleanText(item.title, 60)}» подключён.` + (admin ? '' : '\n⚠️ Бот не администратор: статистика входов и модерация заработают после того, как его сделают администратором.') + '\nУправление — в панели (Чаты) и командами бота.');
+    return true;
+  }
+
   async function onCallback(query) {
+    if (await onOwnerCallback(query)) return true;
     const m = /^cap:(\d{1,15})$/.exec(String(query && query.data || ''));
     if (!m) return false;
     const uid = m[1];
@@ -596,9 +619,26 @@ export function createChatAdmin(deps) {
         await enable(chat, u.from);
         if (deps.onEnabled) { try { await deps.onEnabled(); } catch { /* вебхук проверит /health */ } }
         await deps.tg('sendMessage', { chat_id: Number(fid), text: `✅ Канал «${cleanText(chat.title, 60)}» подключён: считаю подписчиков (кто и как пришёл, кто ушёл), публикации и «бан везде». Статистика и настройки — в панели (/admin).` }).catch(() => {});
+            return;
       } else {
         await say(chat.id, '✅ Теперь я администратор этого чата. Чтобы включить статистику входов и модерацию, отправьте /admin_on (это может сделать создатель чата).');
       }
+    }
+    // Чужой чат: бота добавил не владелец проекта и не создатель чата — владельцу проекта приходит личное сообщение с кнопкой «Включить»
+    // (полный доступ без захода в этот чат). Для включённых чатов и выхода бота — только уборка записи.
+    if (meta && meta.enabled) return;
+    if (status === 'left' || status === 'kicked') { await deps.dbUpdate({ [`${GLOBAL}/inbox/${chatKey}`]: null }).catch(() => {}); return; }
+    if (status !== 'member' && status !== 'administrator') return;
+    const byId = u.from && userKeyOf(u.from.id);
+    if (byId && owners.has(byId)) return;   // владелец сам добавил — он включит командой /admin_on
+    const prev = await deps.dbGet(`${GLOBAL}/inbox/${chatKey}`).catch(() => null);
+    const title = cleanText(chat.title, 80);
+    await deps.dbUpdate({ [`${GLOBAL}/inbox/${chatKey}`]: { title, type: chat.type, status, at: now(), by: u.from ? { id: String(u.from.id), name: cleanText(displayName(u.from), 60) } : null } }).catch(() => {});
+    if (prev && prev.status === status) return;   // то же состояние — второй раз не беспокоим
+    const kind = isChannel ? 'канал' : 'чат';
+    const text = `🆕 Меня добавили в ${kind} «${title}»${u.from ? ` (добавил ${cleanText(displayName(u.from), 60)}, id ${u.from.id})` : ''}. Права бота: ${status === 'administrator' ? 'администратор' : 'обычный участник — для модерации нужно сделать администратором'}.\n\nВключить полный доступ к нему из панели и команд?`;
+    for (const oid of owners) {
+      await deps.tg('sendMessage', { chat_id: Number(oid), text, reply_markup: { inline_keyboard: [[{ text: '✅ Включить', callback_data: `ow:on:${chatKey}` }, { text: '🚫 Не нужно', callback_data: `ow:no:${chatKey}` }]] } }).catch(() => {});
     }
   }
 

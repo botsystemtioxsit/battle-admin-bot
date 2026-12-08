@@ -422,7 +422,7 @@ const enabledCap = (extra = {}, opts) => enabled({ ...extra, cfg: { captcha: tru
   const c = e.db.root.chatAdmin;
   t('чужой чат: создатель включил — владелец записан', r === true && c[KEY].meta.enabled === true && c[KEY].meta.enabledBy === STRANGER && c._owners[STRANGER][KEY].title === 'Наш чат');
   t('чужой чат: в список «бана везде» не попал, лежит отдельно', !(c._global && c._global.chats && c._global.chats[KEY]) && c._global.tenants[KEY]);
-  t('чужой чат: подсказка про панель', e.sent().at(-1).includes('/admin'));
+  t('чужой чат: подсказка про панель', e.sent().at(-1).includes('/chats'));
   // «бан везде» чужой чат не сторожит
   c._global.bans = { 4000000001: { at: 1 } };
   await e.ca.onChatMember(join(4000000001, 'Вася'));

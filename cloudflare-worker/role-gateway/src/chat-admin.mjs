@@ -618,7 +618,7 @@ export function createChatAdmin(deps) {
         }
         await enable(chat, u.from);
         if (deps.onEnabled) { try { await deps.onEnabled(); } catch { /* вебхук проверит /health */ } }
-        await deps.tg('sendMessage', { chat_id: Number(fid), text: `✅ Канал «${cleanText(chat.title, 60)}» подключён: считаю подписчиков (кто и как пришёл, кто ушёл), публикации и «бан везде». Статистика и настройки — в панели (/admin).` }).catch(() => {});
+        await deps.tg('sendMessage', { chat_id: Number(fid), text: `✅ Канал «${cleanText(chat.title, 60)}» подключён: считаю подписчиков (кто и как пришёл, кто ушёл), публикации и «бан везде». Статистика и настройки — в панели (/chats).` }).catch(() => {});
             return;
       } else {
         await say(chat.id, '✅ Теперь я администратор этого чата. Чтобы включить статистику входов и модерацию, отправьте /admin_on (это может сделать создатель чата).');
@@ -1026,7 +1026,7 @@ export function createChatAdmin(deps) {
       const botAdmin = await enable(chat, msg.from);
       if (deps.onEnabled) { try { await deps.onEnabled(); } catch { /* вебхук проверит /health */ } }
       await say(chat.id, '✅ Админ-функции включены: статистика входов и сообщений, модерация. /help — список команд.'
-        + (isOwner ? '' : '\n\n📊 Статистика и настройки — в панели: откройте личный чат со мной и отправьте /admin.')
+        + (isOwner ? '' : '\n\n📊 Статистика и настройки — в панели: откройте личный чат со мной и отправьте /chats.')
         + (botAdmin ? '' : '\n\n⚠️ Сделайте меня администратором чата (права: удаление сообщений, блокировка участников, приглашение по ссылкам) — иначе я не увижу, кто и как заходит, и не смогу модерировать.'));
       return true;
     }

@@ -39,7 +39,7 @@ jobs:
         run: |
           node -e "
           const fs = require('fs');
-          for (const file of ['public/admin.html', 'public/owner.html']) {
+          for (const file of ['public/admin.html', 'public/owner.html', 'public/chats.html']) {
           const html = fs.readFileSync(file, 'utf8');
           const scripts = [...html.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
           let hadError = false;
@@ -70,9 +70,10 @@ jobs:
           const src = divCounts('src/admin.html');
           const gen = divCounts('public/admin.html');
           const gen2 = divCounts('public/owner.html');
+          const gen3 = divCounts('public/chats.html');
           console.log('src/admin.html div open/close:', src.open, src.close);
           console.log('public/admin.html div open/close:', gen.open, gen.close);
-          if (src.open !== gen.open || src.close !== gen.close || src.open !== gen2.open || src.close !== gen2.close) {
+          if (src.open !== gen.open || src.close !== gen.close || src.open !== gen2.open || src.close !== gen2.close || src.open !== gen3.open || src.close !== gen3.close) {
             console.log('MISMATCH between source and generated output');
             process.exit(1);
           }
@@ -83,6 +84,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add public/admin.html public/build-id.json public/owner.html public/owner-build-id.json
+          git add public/admin.html public/build-id.json public/owner.html public/owner-build-id.json public/chats.html public/chats-build-id.json
           git diff --cached --quiet || git commit -m "Auto-build: minify+mangle admin.html from src/admin.html, stamp build-id.json [skip ci]"
           git push

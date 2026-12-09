@@ -2247,6 +2247,7 @@ export default {
           if (action === 'revoke') {
             if (!cur) return jsonResponse({ ok: true, text: 'У этого человека и не было доступа.' });
             if (cur.mgr !== true) return jsonResponse({ ok: false, text: 'Это создатель чата — доступ у него не забрать.' });
+            if (cur.auto === true) return jsonResponse({ ok: false, text: 'Этот человек — администратор чата в Telegram, доступ у него автоматический. Он пропадёт сам, когда его снимут с админов.' });
             const res = await dbWrite(env, path, { method: 'DELETE' });
             if (!res.ok) return jsonResponse({ error: 'Firebase отказал: HTTP ' + res.status }, 502);
             return jsonResponse({ ok: true });

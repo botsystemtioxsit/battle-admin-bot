@@ -1054,4 +1054,37 @@ console.log(bad ? 'FAILED ' + bad : 'ALL PASS');
   await e3.ca.onCallback(cb(OWNER, 'ow:no:-1009998887776'));
   t('«Не нужно» убирает запись и ничего не включает', !Object.keys(e3.db.root.chatAdmin._global.inbox || {}).length && !e3.db.root.chatAdmin['-1009998887776']?.meta?.enabled);
 }
+
+// ---------- доступ к панели чата для администраторов Telegram-чата (v5.70) ----------
+{
+  const e = makeEnv();
+  const admins = [{ user: { id: 200, first_name: 'А' } }, { user: { id: 7000000001, is_bot: true } }, { user: { id: 6100000, first_name: 'Новый' } }, { user: { id: Number(OWNER) } }];
+  const orig = e.deps.tg;
+  e.deps.tg = async (m, p) => (m === 'getChatAdministrators' ? { ok: true, result: admins } : orig(m, p));
+  const ca = createChatAdmin(e.deps);
+  await ca.onMessage(msg(OWNER, '/admin_on'));
+  const o = () => e.db.root.chatAdmin._owners || {};
+  t('автодоступ: при включении админы чата получили доступ', o()['200'] && o()['200'][KEY] && o()['200'][KEY].mgr === true && o()['200'][KEY].auto === true && o()['6100000'][KEY]);
+  t('автодоступ: бот и владелец проекта записи не получили', !o()[BOT] && !(o()[OWNER] && o()[OWNER][KEY] && o()[OWNER][KEY].auto));
+  // сняли с админов — автодоступ исчезает
+  await ca.onChatMember(cm({ old_chat_member: { status: 'administrator', user: { id: 6100000 } }, new_chat_member: { status: 'member', user: { id: 6100000, first_name: 'Новый' } } }));
+  t('автодоступ: сняли с админов — доступ снят', !(o()['6100000'] && o()['6100000'][KEY]));
+  // назначили
+  await ca.onChatMember(cm({ old_chat_member: { status: 'member', user: { id: 6200000 } }, new_chat_member: { status: 'administrator', user: { id: 6200000, first_name: 'Ещё' } } }));
+  t('автодоступ: назначили админом — доступ выдан', o()['6200000'] && o()['6200000'][KEY] && o()['6200000'][KEY].auto === true);
+  // ручной доступ и создателя не трогаем
+  e.db.root.chatAdmin._owners['777'] = { [KEY]: { title: 'Наш чат', mgr: true, by: OWNER } };
+  e.db.root.chatAdmin._owners['6200000'][KEY] = { title: 'Наш чат' };   // как у создателя
+  admins.length = 0; admins.push({ user: { id: 200 } });
+  await ca.onMessage(msg(OWNER, '/reload'));
+  t('автодоступ: /reload снимает ушедших, выданный вручную и создателя не трогает', !(o()['6100000'] && o()['6100000'][KEY]) && o()['777'][KEY] && !o()['777'][KEY].auto && o()['6200000'][KEY] && !o()['6200000'][KEY].auto && o()['200'][KEY]);
+  // админ чата пишет команду — запись появляется сама
+  const e2 = makeEnv({ statuses: { 850: 'administrator' } });
+  await e2.ca.onMessage(msg(OWNER, '/admin_on'));
+  await e2.ca.onMessage(msg('850', '/stats'));
+  t('автодоступ: команда админа чата выдаёт доступ', e2.db.root.chatAdmin._owners['850'] && e2.db.root.chatAdmin._owners['850'][KEY].auto === true);
+  // обычному участнику — нет
+  await e2.ca.onMessage(msg(USER, '/stats'));
+  t('автодоступ: обычному участнику доступ не выдаётся', !e2.db.root.chatAdmin._owners[USER]);
+}
 process.exit(bad ? 1 : 0);

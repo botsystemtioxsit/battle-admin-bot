@@ -239,7 +239,77 @@ export function createChatAdmin(deps) {
     const st = await memberStatus(chatId, userId);
     const ok = st === 'creator' || st === 'administrator';
     adminCache.set(k, { at: now(), ok });
+    if (ok) await noteAdmin(chatId, userId);
     return ok;
+  }
+
+  // ----- доступ к панели чата для администраторов Telegram-чата (v5.70) -----
+  // Кто в самом Telegram администратор чата — тот сам получает доступ к панели этого чата (запись mgr:true, auto:true в закрытом
+  // индексе chatAdmin/_owners). Создателя и вручную выданный доступ не трогаем. Потерял админство — автодоступ снимается.
+  const AUTO_MAX_PER_PERSON = 20;
+  const autoNoted = new Map();   // «чат:человек» → когда проверяли (раз в час, чтобы не читать базу на каждую команду)
+  async function noteAdmin(chatId, userId) {
+    const chatKey = chatKeyOf(chatId), uid = userKeyOf(userId);
+    if (!chatKey || !uid || owners.has(uid)) return;
+    const k = chatKey + ':' + uid;
+    const at = autoNoted.get(k);
+    if (at && now() - at < 3_600_000) return;
+    autoNoted.set(k, now());
+    if (autoNoted.size > 2000) autoNoted.clear();
+    try {
+      const meta = await getMeta(chatKey);
+      if (!meta || !meta.enabled) return;
+      const mine = await deps.dbGet(`chatAdmin/_owners/${uid}`).catch(() => null);
+      const have = mine && typeof mine === 'object' ? mine : {};
+      if (have[chatKey] || Object.keys(have).length >= AUTO_MAX_PER_PERSON) return;
+      await deps.dbUpdate({ [`chatAdmin/_owners/${uid}/${chatKey}`]: { title: cleanText(meta.title, 80), mgr: true, auto: true, at: now() } });
+    } catch { /* не вышло — попробуем при следующей команде */ }
+  }
+  // Полная сверка: все администраторы чата получают доступ, у ушедших автодоступ снимается. Возвращает {added, removed} или null.
+  async function syncAdmins(chat, chatKey) {
+    const adm = await deps.tg('getChatAdministrators', { chat_id: chat.id }).catch(() => null);
+    if (!adm || !adm.ok || !Array.isArray(adm.result)) return null;
+    const ids = new Set();
+    for (const a of adm.result) { const u = a && a.user; const id = u && !u.is_bot && userKeyOf(u.id); if (id) ids.add(id); }
+    const all = await deps.dbGet('chatAdmin/_owners').catch(() => null);
+    const book = all && typeof all === 'object' ? all : {};
+    const meta = await getMeta(chatKey);
+    const title = cleanText((meta && meta.title) || chat.title, 80);
+    const upd = {};
+    let added = 0, removed = 0;
+    for (const id of ids) {
+      if (owners.has(id)) continue;
+      const mine = book[id] && typeof book[id] === 'object' ? book[id] : {};
+      if (mine[chatKey] || Object.keys(mine).length >= AUTO_MAX_PER_PERSON) continue;
+      upd[`chatAdmin/_owners/${id}/${chatKey}`] = { title, mgr: true, auto: true, at: now() }; added++;
+    }
+    for (const [uid, chats] of Object.entries(book)) {
+      const cur = chats && typeof chats === 'object' ? chats[chatKey] : null;
+      if (cur && cur.auto === true && !ids.has(uid)) { upd[`chatAdmin/_owners/${uid}/${chatKey}`] = null; removed++; }
+    }
+    if (Object.keys(upd).length) await deps.dbUpdate(upd);
+    return { added, removed };
+  }
+  // Telegram сообщил, что человека назначили или сняли с админов (бот — админ, поэтому chat_member приходит)
+  async function trackAdminChange(update, chatKey, meta) {
+    const cm = update.chat_member;
+    const u = cm && cm.new_chat_member && cm.new_chat_member.user;
+    const uid = u && !u.is_bot && userKeyOf(u.id);
+    if (!uid || owners.has(uid)) return;
+    const isAdm = (st) => st === 'administrator' || st === 'creator';
+    const was = isAdm(cm.old_chat_member && cm.old_chat_member.status), now_ = isAdm(cm.new_chat_member.status);
+    if (was === now_) return;
+    autoNoted.delete(chatKey + ':' + uid);
+    for (const key of [...adminCache.keys()]) if (key === cm.chat.id + ':' + uid) adminCache.delete(key);
+    const path = `chatAdmin/_owners/${uid}/${chatKey}`;
+    if (now_) {
+      const mine = await deps.dbGet(`chatAdmin/_owners/${uid}`).catch(() => null);
+      const have = mine && typeof mine === 'object' ? mine : {};
+      if (!have[chatKey] && Object.keys(have).length < AUTO_MAX_PER_PERSON) await deps.dbUpdate({ [path]: { title: cleanText(meta.title, 80), mgr: true, auto: true, at: Date.now() } }).catch(() => {});
+    } else {
+      const cur = await deps.dbGet(path).catch(() => null);
+      if (cur && cur.auto === true) await deps.dbUpdate({ [path]: null }).catch(() => {});
+    }
   }
 
   // ----- «бан везде» -----
@@ -566,7 +636,9 @@ export function createChatAdmin(deps) {
     const chatKey = chat ? chatKeyOf(chat.id) : null;
     if (!chatKey) return;
     const meta = await getMeta(chatKey);
-    if (!meta || !meta.enabled || isPaused(meta)) return;
+    if (!meta || !meta.enabled) return;
+    await trackAdminChange(update, chatKey, meta).catch(() => {});
+    if (isPaused(meta)) return;
     const ev = describeChatMember(update);
     if (!ev || !userKeyOf(ev.user.id)) return;
     if (ev.user.is_bot && (ev.kind !== 'join' || String(ev.user.id) === String(deps.botId))) return;
@@ -901,11 +973,14 @@ export function createChatAdmin(deps) {
     const botSt = await memberStatus(chat.id, deps.botId);
     if (botSt) { await deps.dbUpdate({ [`chatAdmin/${chatKey}/meta/botStatus`]: botSt, [`chatAdmin/${chatKey}/meta/title`]: cleanText(chat.title, 80) }).catch(() => {}); metaCache.delete(chatKey); }
     let hook = '';
+    let sync = null;
+    if (meta && meta.enabled) { await step(75, 'сверяю администраторов чата'); sync = await syncAdmins(chat, chatKey).catch(() => null); }
     await step(85, 'проверяю приём сообщений');
     if (deps.onEnabled) { try { await deps.onEnabled(); hook = ' Приём сообщений проверен.'; } catch { hook = ' Приём сообщений проверить не удалось, повторите позже.'; } }
     const isAdm = botSt === 'administrator' || botSt === 'creator';
     return `Перезагружено: настройки перечитаны. Бот ${isAdm ? 'администратор чата — всё в порядке' : 'НЕ администратор: сделайте меня администратором (удаление сообщений, блокировка участников)'}. `
-      + (meta && meta.enabled ? 'Админ-функции включены' : 'Админ-функции выключены') + (isPaused(meta) ? ', бот на паузе.' : '.') + hook;
+      + (meta && meta.enabled ? 'Админ-функции включены' : 'Админ-функции выключены') + (isPaused(meta) ? ', бот на паузе.' : '.') + hook
+      + (sync ? ` Доступ к панели у администраторов чата: +${sync.added}, снят: ${sync.removed}.` : '');
   }
   // «Позвать всех»: сообщения со списком упоминаний — так делают другие боты. У кого есть @имя, пишем «@имя» (Telegram сам делает это
   // упоминанием и присылает уведомление); у кого @имени нет — имя человека, к которому привязано упоминание (text_mention).
@@ -978,6 +1053,7 @@ export function createChatAdmin(deps) {
       [`${owners.has(String(from.id)) ? `${GLOBAL}/chats` : `${GLOBAL}/tenants`}/${chatKey}`]: { title: meta.title },
       [`chatAdmin/_owners/${from.id}/${chatKey}`]: { title: meta.title } });
     metaCache.delete(chatKey);
+    await syncAdmins(chat, chatKey).catch(() => null);   // администраторы Telegram-чата сразу получают доступ к его панели
     if (owners.has(String(from.id))) await applyBlacklist(chat.id).catch(() => {});   // новый чат или канал владельца сразу получает весь чёрный список
     return botSt === 'administrator' || botSt === 'creator';
   }

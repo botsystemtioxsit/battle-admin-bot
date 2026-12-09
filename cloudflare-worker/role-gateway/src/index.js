@@ -1133,18 +1133,16 @@ const BOT_COMMANDS_GROUP_ADMIN = [
   { command: 'reload', description: 'Перезагрузить настройки бота' },
   ...BOT_COMMANDS_GROUP,
 ];
-const BOT_SHORT_DESCRIPTION = 'Терминал экосистемы TIOXSIT: Тролль-Баттл, ВидеоЧат, лаунчер. Входы по заявкам, подключение чатов.';
-const BOT_DESCRIPTION = 'Терминал экосистемы TIOXSIT — общий вход во все наши проекты.\n\n🎮 Тролль-Баттл — голосовые баттлы\n📹 ВидеоЧат — видеокомнаты для Telegram-чатов\n🚀 Ghost Shell Launcher — установка и обновление приложений\n\nЗдесь подтверждаются входы в аккаунт и подключаются чаты к ВидеоЧату. Нажмите «Start», чтобы увидеть всё.';
+const BOT_SHORT_DESCRIPTION = 'Терминал TIOXSIT: админ-бот для Telegram-чатов — статистика, модерация, проверка новичков.';
+const BOT_DESCRIPTION = 'Терминал TIOXSIT — админ-бот для Telegram-чатов.\n\n➕ Добавьте бота в свою группу и сделайте администратором\n📊 Статистика входов, модерация, проверка «я не бот»\n💬 /chats — настройки ваших чатов\n\nНажмите «Start», чтобы начать.';
 
 function ecosystemMessage() {
   const text = [
-    '🌐 Экосистема TIOXSIT — все наши проекты связаны одним аккаунтом.',
+    '🌐 Терминал TIOXSIT — бот для администрирования Telegram-чатов.',
     '',
-    '🎮 Тролль-Баттл — голосовые баттлы с рейтингом, кланами и ивентами (@troll_battle_bot).',
-    '📹 ВидеоЧат — видеокомнаты для Telegram-чатов: стабильные звонки, свои админы, мут голосованием участников (@TIOXSITvoice_chat_bot).',
-    '🚀 Ghost Shell Launcher — программа для Windows: ставит и обновляет наши приложения.',
+    '➕ Добавьте бота в свою группу, сделайте его администратором и напишите там /admin_on.',
+    '💬 Свои чаты, статистику и настройки открывает команда /chats.',
     '🛠 Админ-панель — управление проектом (для команды).',
-    '🤖 Терминал (этот бот) — подтверждает входы и подключает Telegram-чаты к ВидеоЧату.',
     '',
     'Все команды — в меню слева от поля ввода или /help.',
   ].join('\n');
@@ -1153,8 +1151,7 @@ function ecosystemMessage() {
     text,
     reply_markup: {
       inline_keyboard: [
-        [{ text: '📹 ВидеоЧат', web_app: { url: `${VIDEOCHAT_URL}?v=${stamp}` } }, { text: '🎮 Тролль-Баттл', url: GAME_BOT_URL }],
-        [{ text: '🚀 Лаунчер для Windows', url: LAUNCHER_URL }, { text: '🛠 Админ-панель', web_app: { url: `${ADMIN_PANEL_URL}?v=${stamp}` } }],
+        [{ text: '🛠 Админ-панель', web_app: { url: `${ADMIN_PANEL_URL}?v=${stamp}` } }, { text: '➕ Добавить бота в группу', url: 'https://t.me/troll_battle_Terminal_bot?startgroup=true' }],
       ],
     },
   };

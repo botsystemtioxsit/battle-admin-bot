@@ -2051,6 +2051,8 @@ export default {
       const verified = await verifyIdentity(body, env);
       if (!verified.ok) return jsonResponse({ error: 'Проверка личности не прошла: ' + verified.reason }, 401);
       const role = await getRole(verified.userId);
+      // доступ администраторов Telegram-чатов: сверяем с Telegram при каждом входе (не чаще раза в 2 минуты)
+      try { const ca = await getChatAdmin(env, new URL(request.url).origin); if (ca.syncPerson) await ca.syncPerson(verified.userId); } catch (err) { console.error('my-access sync:', err && err.message); }
       const access = await accessOf(env, verified.userId, role);
       return jsonResponse({ ok: true, superadmin: access.superadmin, apps: { chats: !!access.grants.chats, gateway: !!access.grants.gateway, launcher: !!access.grants.launcher },
         chats: Object.entries(access.owned).map(([id, v]) => ({ id, title: v.title, mgr: !!v.mgr })) });

@@ -290,6 +290,37 @@ export function createChatAdmin(deps) {
     if (Object.keys(upd).length) await deps.dbUpdate(upd);
     return { added, removed };
   }
+  // Сверка одного человека по всем включённым чатам: спрашиваем Telegram, администратор ли он там. Нужна, чтобы доступ появился
+  // сразу при входе в панель, даже если чат включили до v5.70 и человек ещё ни разу не писал команд. Не чаще раза в 2 минуты.
+  const personSynced = new Map();
+  async function syncPerson(userId) {
+    const uid = userKeyOf(userId);
+    if (!uid || owners.has(uid)) return null;
+    const last = personSynced.get(uid);
+    if (last && now() - last < 120_000) return null;
+    personSynced.set(uid, now());
+    if (personSynced.size > 2000) personSynced.clear();
+    try {
+      const chats = [...new Set([...(await listEnabledChats()), ...(await listTenantChats())])].slice(0, 60);
+      const mine = await deps.dbGet(`chatAdmin/_owners/${uid}`).catch(() => null);
+      const have = mine && typeof mine === 'object' ? mine : {};
+      const upd = {};
+      let added = 0, removed = 0;
+      await eachChat(chats, async (chatKey) => {
+        const st = await memberStatus(chatKey, uid).catch(() => null);
+        if (st === null) return;
+        const adm = st === 'administrator' || st === 'creator';
+        const cur = have[chatKey];
+        if (adm && !cur && Object.keys(have).length + added < AUTO_MAX_PER_PERSON) {
+          const meta = await getMeta(chatKey);
+          if (!meta || !meta.enabled) return;
+          upd[`chatAdmin/_owners/${uid}/${chatKey}`] = { title: cleanText(meta.title, 80), mgr: true, auto: true, at: now() }; added++;
+        } else if (!adm && cur && cur.auto === true) { upd[`chatAdmin/_owners/${uid}/${chatKey}`] = null; removed++; }
+      });
+      if (Object.keys(upd).length) await deps.dbUpdate(upd);
+      return { added, removed };
+    } catch { return null; }
+  }
   // Telegram сообщил, что человека назначили или сняли с админов (бот — админ, поэтому chat_member приходит)
   async function trackAdminChange(update, chatKey, meta) {
     const cm = update.chat_member;
@@ -1252,5 +1283,5 @@ export function createChatAdmin(deps) {
     return true;
   }
 
-  return { applyBlacklist, onMessage, onChannelPost, onChatMember, onMyChatMember, onCallback, sweepCaptcha, sweepAll, scheduleBan, listScheduledBans, cancelScheduledBan, runDueBans, act, applySetting, enable, disable, globalBan, globalUnban, getMeta, cfgOf, memberStatus, invalidate: (k) => metaCache.delete(k) };
+  return { applyBlacklist, onMessage, onChannelPost, onChatMember, onMyChatMember, onCallback, sweepCaptcha, sweepAll, scheduleBan, listScheduledBans, cancelScheduledBan, runDueBans, act, applySetting, enable, disable, globalBan, globalUnban, getMeta, cfgOf, memberStatus, syncPerson, invalidate: (k) => metaCache.delete(k) };
 }

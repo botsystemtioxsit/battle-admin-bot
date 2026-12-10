@@ -52,7 +52,7 @@ globalThis.fetch = async (input, init = {}) => {
     if (m[1] === 'getMe') return new Response(JSON.stringify({ ok: true, result: { id: BOT_ID, username: 'my_bot' } }));
     if (m[1] === 'getWebhookInfo') return new Response(JSON.stringify({ ok: true, result: webhookInfo }));
     if (m[1] === 'setWebhook') { webhookInfo = { ...webhookInfo, url: payload.url, allowed_updates: payload.allowed_updates }; return new Response(JSON.stringify({ ok: true, result: true })); }
-    if (m[1] === 'getChatMember') { const s = memberStatus[payload.user_id]; return new Response(JSON.stringify(s ? { ok: true, result: { status: s, can_restrict_members: true, can_delete_messages: true, can_invite_users: true, can_pin_messages: false } } : { ok: false, description: 'user not found' })); }
+    if (m[1] === 'getChatMember') { let s = memberStatus[payload.user_id]; if (payload.user_id === 700 && String(payload.chat_id) !== '-1009998887776') s = 'member'; if (payload.user_id === 200 && String(payload.chat_id) === '-1009998887776') s = 'member'; return new Response(JSON.stringify(s ? { ok: true, result: { status: s, can_restrict_members: true, can_delete_messages: true, can_invite_users: true, can_pin_messages: false } } : { ok: false, description: 'user not found' })); }
     if (m[1] === 'getChatMemberCount') return new Response(JSON.stringify({ ok: true, result: 42 }));
     if (m[1] === 'getChat') return new Response(JSON.stringify({ ok: true, result: { id: payload.chat_id, title: 'Наш чат', type: 'supergroup', permissions: { can_send_messages: true } } }));
     if (m[1] === 'sendMessage') return new Response(JSON.stringify({ ok: true, result: { message_id: 1000 + tg.length } }));
@@ -273,6 +273,8 @@ t('/chat-admin: плохой chatId — 400', r.status === 400, r);
   t('чужой владелец: создатель чата включил бота сам', db.chatAdmin?.[KEY2]?.meta?.enabled === true && db.chatAdmin._owners?.['700']?.[KEY2] && db.chatAdmin._global?.tenants?.[KEY2] && !db.chatAdmin._global?.chats?.[KEY2], db.chatAdmin?._global);
   let r = await post('/my-access', { initData: initData(700) });
   t('/my-access: у создателя чата — только свой чат, приложений нет', r.json.ok && r.json.chats.length === 1 && r.json.chats[0].id === KEY2 && !r.json.apps.chats && !r.json.superadmin, r);
+  r = await post('/my-access', { initData: initData(200) });
+  t('/my-access: администратор Telegram-чата сразу видит этот чат (сверка с Telegram)', r.json.ok && r.json.chats.some((c) => c.id === '-1001234567890' && c.mgr === true) && !r.json.chats.some((c) => c.id === KEY2), r);
   r = await post('/my-access', { initData: initData(100) });
   t('/my-access: владелец проекта — все приложения', r.json.superadmin === true && r.json.apps.chats && r.json.apps.gateway && r.json.apps.launcher, r);
   r = await panel({ initData: initData(700), action: 'set', chatId: CHAT2, key: 'links', value: 'on' });
@@ -338,7 +340,7 @@ t('/chat-admin: плохой chatId — 400', r.status === 400, r);
 
   // админ без права
   r = await post('/admin-read', { initData: initData(200), path: 'chatAdmin', shallow: true });
-  t('админ без выданного права: чаты не видны', r.status === 200 && Object.keys(r.json.data).length === 0, r);
+  t('админ без выданного права: чужие чаты не видны (только тот, где он админ в Telegram)', r.status === 200 && !(KEY2 in r.json.data), r);
   r = await post('/admin-read', { initData: initData(200), path: 'gatewayAccounts' });
   t('админ без права «VPN»: аккаунты шлюза закрыты', r.status === 403, r);
   r = await post('/gateway-block', { initData: initData(200), id: 'a'.repeat(24), blocked: true });
@@ -364,7 +366,7 @@ t('/chat-admin: плохой chatId — 400', r.status === 400, r);
   r = await post('/app-grants', { initData: initData(100), action: 'list' });
   t('/app-grants list', r.json?.data?.['200']?.chats === true, r);
   r = await post('/app-grants', { initData: initData(100), action: 'set', userId: '200', app: 'chats', value: false });
-  r = await post('/admin-read', { initData: initData(200), path: 'chatAdmin/' + KEY + '/users' });
+  r = await post('/admin-read', { initData: initData(200), path: 'chatAdmin/' + KEY2 + '/users' });
   t('право забрали — доступ пропал сразу', db.appGrants?.['200']?.chats === undefined && r.status === 403, r);
   // право на «VPN» — маршрут блокировки пропускает дальше проверки прав
   await post('/app-grants', { initData: initData(100), action: 'set', userId: '200', app: 'gateway', value: true });

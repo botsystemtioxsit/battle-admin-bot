@@ -91,6 +91,7 @@ t('state «неизвестное» отклонено', (await api.loginRunner(
 t('state code принят', (await api.loginRunner({}, { op: 'state', req, state: 'code', proof })).status === 200);
 t('после code настройки стёрты', (await api.loginRunner({}, { op: 'poll', req })).body.setup === null);
 t('панель видит code', (await api.panel({ action: 'status', req })).body.state === 'code');
+t('неверный код: задача просит ввести снова, причина видна панели', (await api.loginRunner({}, { op: 'state', req, state: 'code', proof, err: 'Неверный код\n<b>' })).status === 200 && (await api.panel({ action: 'status', req })).body.err === 'Неверный код <b>');
 t('код принят', (await api.panel({ action: 'code', req, cipher: enc({ code: '12345' }) })).status === 200);
 const pc = await api.loginRunner({}, { op: 'poll', req });
 t('задача расшифровала код', dec(pc.body.code).code === '12345');

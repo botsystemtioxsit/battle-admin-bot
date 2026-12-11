@@ -164,7 +164,7 @@ export function createCaLogin(deps) {
       if (!RUNNER_STATES.has(st)) return bad('Неверное состояние.');
       if (!(await needProof())) return bad('Проверка не пройдена.', 403);
       const next = { ...rec, state: st, at: now() };
-      if (st === 'error') next.err = clean(body.err, 200);
+      if (st === 'error' || st === 'code' || st === 'password') next.err = clean(body.err, 200); else delete next.err;
       if (st === 'code') { delete next.setup; delete next.password; }
       if (st === 'checking') { delete next.code; delete next.password; }
       if (st === 'password') delete next.code;

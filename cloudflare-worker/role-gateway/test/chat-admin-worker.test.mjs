@@ -8,7 +8,7 @@ const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }
 const BOT_TOKEN = '123456:TEST-TOKEN';
 const OWNER = '100';
 const env = {
-  BOT_TOKEN, OWNER_IDS: OWNER,
+  BOT_TOKEN, OWNER_IDS: OWNER, GITHUB_TOKEN: 'ghp_test',
   FIREBASE_SERVICE_ACCOUNT: JSON.stringify({ client_email: 'sa@test.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }),
 };
 const DB_HOST = 'https://zolotaya-kletka-default-rtdb.firebaseio.com';
@@ -29,6 +29,16 @@ function setPath(path, value) {
 const dbGet = (path) => path.split('/').filter(Boolean).reduce((n, k) => (n && typeof n === 'object' ? n[k] : undefined), db) ?? null;
 
 const tg = []; // вызовы Bot API
+const ghDispatches = [];
+const ghKeys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const ghJwk = { ...ghKeys.publicKey.export({ format: 'jwk' }), kid: 'gh1' };
+function ghJwt(wf, over = {}) {
+  const b = (x) => Buffer.from(x).toString('base64url');
+  const n = Math.floor(Date.now() / 1000);
+  const h = b(JSON.stringify({ alg: 'RS256', kid: 'gh1' }));
+  const p = b(JSON.stringify({ iss: 'https://token.actions.githubusercontent.com', aud: 'ghost-shell-worker', exp: n + 300, iat: n, nbf: n, job_workflow_ref: wf + '@refs/heads/main', ...over }));
+  return h + '.' + p + '.' + crypto.sign('sha256', Buffer.from(h + '.' + p), ghKeys.privateKey).toString('base64url');
+}
 let webhookInfo = { url: 'https://gw.test/telegram-webhook', allowed_updates: ['message', 'callback_query'], pending_update_count: 0 };
 const memberStatus = { 100: 'creator', 200: 'administrator', 300: 'member', 400: 'member', 700: 'creator', [BOT_ID]: 'administrator' };
 globalThis.fetch = async (input, init = {}) => {
@@ -46,6 +56,8 @@ globalThis.fetch = async (input, init = {}) => {
     if (method === 'PUT') { setPath(path, JSON.parse(init.body)); return new Response(init.body); }
     if (method === 'DELETE') { setPath(path, null); return new Response('null'); }
   }
+  if (url.href === 'https://api.github.com/repos/botsystemtioxsit/battle-data-admin-bot/actions/workflows/ca-login.yml/dispatches') { ghDispatches.push(JSON.parse(init.body)); return new Response(null, { status: 204 }); }
+  if (url.href === 'https://token.actions.githubusercontent.com/.well-known/jwks') return new Response(JSON.stringify({ keys: [ghJwk] }));
   const m = /^https:\/\/api\.telegram\.org\/bot[^/]+\/(\w+)$/.exec(url.href);
   if (m) {
     const payload = init.body ? JSON.parse(init.body) : {};
@@ -329,6 +341,35 @@ t('/chat-admin: плохой chatId — 400', r.status === 400, r);
     t('облако Chat Accounts: перезапись', JSON.parse(c.json.data).v === 2, c);
     t('облако Chat Accounts: плохой номер', (await call('GET', null, '?id=../x')).status === 400 && (await call('POST', { id: 'zz', data: '{}' })).status === 400);
     t('облако Chat Accounts: не JSON и слишком большое', (await call('POST', { id: CID, data: 'не json' })).status === 400 && (await call('POST', { id: CID, data: '"' + 'x'.repeat(300001) + '"' })).status === 400);
+  }
+
+  // вход аккаунта для «Облака» из панели
+  {
+    const login = (initDataUser, body) => worker.fetch(new Request('https://gw.test/ca-login', { method: 'POST', body: JSON.stringify({ initData: initData(initDataUser), ...body }) }), env).then(async (x) => ({ status: x.status, json: await x.json().catch(() => null) }));
+    const run = (jwt, body) => worker.fetch(new Request('https://gw.test/ca-run', { method: 'POST', headers: jwt ? { Authorization: 'Bearer ' + jwt } : {}, body: JSON.stringify(body) }), env).then(async (x) => ({ status: x.status, json: await x.json().catch(() => null) }));
+    const LOGIN_WF = 'botsystemtioxsit/battle-data-admin-bot/.github/workflows/ca-login.yml';
+    const CLOUD_WF = 'botsystemtioxsit/launcher/.github/workflows/chat-accounts-cloud.yml';
+    t('вход аккаунта: не владельцу отказ', (await login(200, { action: 'start', name: 'acc1' })).status === 403);
+    let r2 = await login(100, { action: 'start', name: 'acc1' });
+    const REQ = r2.json?.req;
+    t('вход аккаунта: владельцу запущено, задача на GitHub вызвана с номером', r2.status === 200 && /^[0-9a-f]{32}$/.test(REQ) && ghDispatches.at(-1)?.inputs?.req === REQ && ghDispatches.at(-1)?.ref === 'main', r2);
+    t('вход аккаунта: запись в закрытом узле', db.chatAdmin?._global?.caLogin?.[REQ]?.state === 'new');
+    t('вход аккаунта: без токена GitHub отказ', (await run('', { kind: 'login', op: 'poll', req: REQ })).status === 401);
+    t('вход аккаунта: токен чужой задачи — отказ', (await run(ghJwt(CLOUD_WF), { kind: 'login', op: 'poll', req: REQ })).status === 401);
+    t('вход аккаунта: токен облака не годится для входа и наоборот', (await run(ghJwt(LOGIN_WF), { kind: 'cloud', op: 'accounts' })).status === 401);
+    t('вход аккаунта: неизвестный вид', (await run(ghJwt(LOGIN_WF), { kind: 'zzz' })).status === 400);
+    t('вход аккаунта: задача передаёт ключ', (await run(ghJwt(LOGIN_WF), { kind: 'login', op: 'key', req: REQ, pk: 'QUJD' })).status === 200 && (await login(100, { action: 'status', req: REQ })).json?.state === 'key');
+    t('вход аккаунта: готовый вход принимается и запечатывается', (await (async () => {
+      const proof = 'p'.repeat(16); const ph = crypto.createHash('sha256').update(proof).digest('hex');
+      await login(100, { action: 'setup', req: REQ, cipher: 'QUJDRA', proofHash: ph });
+      const d = await run(ghJwt(LOGIN_WF), { kind: 'login', op: 'done', req: REQ, proof, apiId: 12345, apiHash: 'b'.repeat(32), phone: '+79990001122', session: 'S'.repeat(80), me: 'Я' });
+      return d.status;
+    })()) === 200 && /^v1\./.test(db.chatAdmin._global.caAccounts.acc1.sealed) && !JSON.stringify(db).includes('S'.repeat(80)));
+    r2 = await run(ghJwt(CLOUD_WF), { kind: 'cloud', op: 'accounts' });
+    t('вход аккаунта: облако получает расшифрованный вход', r2.status === 200 && r2.json.accounts.length === 1 && r2.json.accounts[0].session === 'S'.repeat(80) && r2.json.accounts[0].apiHash === 'b'.repeat(32), r2);
+    r2 = await login(100, { action: 'accounts' });
+    t('вход аккаунта: список для панели без секретов', r2.status === 200 && r2.json.accounts[0].name === 'acc1' && !/S{20}/.test(JSON.stringify(r2.json)), r2);
+    t('вход аккаунта: удаление', (await login(100, { action: 'remove', name: 'acc1' })).status === 200 && !db.chatAdmin._global.caAccounts?.acc1);
   }
   r = await post('/admin-read', { initData: initData(700), path: 'chatAdmin', shallow: true });
   t('/admin-read: создателю виден только его чат в списке', r.status === 200 && Object.keys(r.json.data).join() === KEY2, r);

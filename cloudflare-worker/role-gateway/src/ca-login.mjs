@@ -18,6 +18,7 @@ const HASH_RE = /^[0-9a-f]{64}$/;
 const MAX_LOGINS = 20;
 const LOGIN_TTL_MS = 60 * 60 * 1000;
 const MAX_ACCOUNTS = 20;
+const CHAT_ID_RE = /^-?\d{5,20}$/;
 const RUNNER_STATES = new Set(['sending', 'code', 'checking', 'password', 'error']);
 
 const b64u = (s) => String(s).replace(/-/g, '+').replace(/_/g, '/');
@@ -29,6 +30,15 @@ const ok = (extra) => ({ status: 200, body: { ok: true, ...(extra || {}) } });
 async function sha256Hex(text) {
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text))));
   return [...d].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+export function cleanChats(list) {
+  const out = [];
+  for (const c of Array.isArray(list) ? list : []) {
+    if (!c || !CHAT_ID_RE.test(String(c.id))) continue;
+    out.push({ id: String(c.id), title: clean(c.title, 80) || String(c.id), kind: c.kind === 'channel' ? 'channel' : 'group', admin: !!c.admin, call: !!c.call });
+    if (out.length >= 300) break;
+  }
+  return out;
 }
 function maskPhone(p) {
   const s = String(p || '').replace(/[^0-9+]/g, '');
@@ -110,7 +120,24 @@ export function createCaLogin(deps) {
       const name = String(body.name || '');
       if (!NAME_RE.test(name)) return bad('Неверное название.');
       await deps.dbDelete(ACC(name));
+      await deps.dbDelete(`chatAdmin/_global/caChats/${name}`);
+      await deps.dbDelete(`chatAdmin/_global/caChatReq/${name}`);
       return ok();
+    }
+    if (action === 'chats-request' || action === 'chats-get') {
+      const name = String(body.name || '');
+      if (!NAME_RE.test(name)) return bad('Неверное название аккаунта.');
+      const acc = await deps.dbRead(ACC(name));
+      if (!acc) return bad('Такого подключённого аккаунта нет.', 404);
+      const res = await deps.dbRead(`chatAdmin/_global/caChats/${name}`);
+      const reqAt = Number(await deps.dbRead(`chatAdmin/_global/caChatReq/${name}`)) || 0;
+      if (action === 'chats-request') {
+        if (now() - reqAt < 15000) return ok({ reqAt, at: Number(res && res.at) || 0, list: cleanChats(res && res.list), pending: true });
+        await deps.dbWrite(`chatAdmin/_global/caChatReq/${name}`, now());
+        return ok({ reqAt: now(), at: Number(res && res.at) || 0, list: cleanChats(res && res.list), pending: true });
+      }
+      const at = Number(res && res.at) || 0;
+      return ok({ reqAt, at, list: cleanChats(res && res.list), pending: reqAt > at, err: clean(res && res.err, 200) });
     }
     if (action === 'scripts-get') {
       const r = await deps.dbRead('chatAdmin/_global/caScripts');
@@ -201,6 +228,27 @@ export function createCaLogin(deps) {
     if (op === 'scripts') {
       const r = await deps.dbRead('chatAdmin/_global/caScripts');
       return ok({ data: r && typeof r.data === 'string' ? r.data : null, at: Number(r && r.at) || 0 });
+    }
+    if (op === 'chat-requests') {
+      const reqs = (await deps.dbRead('chatAdmin/_global/caChatReq')) || {};
+      const names = [];
+      for (const [n, at] of Object.entries(reqs)) {
+        if (!NAME_RE.test(n)) continue;
+        const res = await deps.dbRead(`chatAdmin/_global/caChats/${n}`);
+        if ((Number(at) || 0) > (Number(res && res.at) || 0)) names.push(n);
+        if (names.length >= 5) break;
+      }
+      return ok({ names });
+    }
+    if (op === 'chats-result') {
+      const name = String(body.name || '');
+      if (!NAME_RE.test(name)) return bad('Неверное название.');
+      const acc = await deps.dbRead(ACC(name));
+      if (!acc) return bad('Аккаунта нет.', 404);
+      const rec = { at: now() };
+      if (body.err) rec.err = clean(body.err, 200); else rec.list = cleanChats(body.list);
+      await deps.dbWrite(`chatAdmin/_global/caChats/${name}`, rec);
+      return ok();
     }
     if (op !== 'accounts') return bad('Неизвестная операция.');
     const accs = (await deps.dbRead('chatAdmin/_global/caAccounts')) || {};

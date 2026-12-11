@@ -55,6 +55,8 @@ globalThis.fetch = async (input, init = {}) => {
     if (m[1] === 'setWebhook') { webhookInfo = { ...webhookInfo, url: payload.url, allowed_updates: payload.allowed_updates }; return new Response(JSON.stringify({ ok: true, result: true })); }
     if (m[1] === 'getChatMember') { let s = memberStatus[payload.user_id]; if (payload.user_id === 700 && String(payload.chat_id) !== '-1009998887776') s = 'member'; if (payload.user_id === 200 && String(payload.chat_id) === '-1009998887776') s = 'member'; return new Response(JSON.stringify(s ? { ok: true, result: { status: s, can_restrict_members: true, can_delete_messages: true, can_invite_users: true, can_pin_messages: false } } : { ok: false, description: 'user not found' })); }
     if (m[1] === 'getChatMemberCount') return new Response(JSON.stringify({ ok: true, result: 42 }));
+    if (m[1] === 'getChat' && payload.chat_id === '@ghostchat') return new Response(JSON.stringify({ ok: true, result: { id: -1007770001112, title: 'Ghost чат', type: 'supergroup' } }));
+    if (m[1] === 'getChat' && String(payload.chat_id).startsWith('@')) return new Response(JSON.stringify({ ok: false, description: 'Bad Request: chat not found' }));
     if (m[1] === 'getChat') return new Response(JSON.stringify({ ok: true, result: { id: payload.chat_id, title: 'Наш чат', type: 'supergroup', permissions: { can_send_messages: true } } }));
     if (m[1] === 'sendMessage') return new Response(JSON.stringify({ ok: true, result: { message_id: 1000 + tg.length } }));
     return new Response(JSON.stringify({ ok: true, result: true }));
@@ -299,6 +301,20 @@ t('/chat-admin: плохой chatId — 400', r.status === 400, r);
   t('хранитель видеочата: выключен', r.json?.enabled === false && db.videochatKeeper.enabled === false, r);
   r = await panel({ initData: initData(100), action: 'keeper-remove', chatId: '-1001112223334' });
   t('хранитель видеочата: группа убрана', r.json?.ok === true && r.json.chats.length === 0 && !db.videochatKeeper.chats?.['-1001112223334'], r);
+  for (const [label, link, want] of [['ссылка t.me/имя', 'https://t.me/ghostchat', '-1007770001112'], ['@имя', '@ghostchat', '-1007770001112'], ['ссылка на сообщение t.me/c/…', 'https://t.me/c/1234567890/55', '-1001234567890']]) {
+    r = await panel({ initData: initData(100), action: 'keeper-add', link });
+    t('хранитель видеочата: ' + label, r.json?.ok === true && r.json.added?.id === want && r.json.chats.includes(want), r);
+    await panel({ initData: initData(100), action: 'keeper-remove', chatId: want });
+  }
+  r = await panel({ initData: initData(100), action: 'keeper-add', link: 't.me/ghostchat' });
+  t('хранитель видеочата: имя группы запоминается', r.json?.titles?.['-1007770001112'] === 'Ghost чат', r);
+  await panel({ initData: initData(100), action: 'keeper-remove', chatId: '-1007770001112' });
+  r = await panel({ initData: initData(100), action: 'keeper-add', link: 'https://t.me/+AbCdEfGh123' });
+  t('хранитель видеочата: приглашение по ссылке — понятный отказ', r.status === 400 && /t\.me\/c/.test(r.json?.error || ''), r);
+  r = await panel({ initData: initData(100), action: 'keeper-add', link: 't.me/nosuchgroup' });
+  t('хранитель видеочата: чужая/несуществующая группа — отказ', r.status === 400, r);
+  r = await panel({ initData: initData(100), action: 'keeper-add', link: 'https://example.com/x' });
+  t('хранитель видеочата: не ссылка Telegram — отказ', r.status === 400, r);
   r = await post('/admin-read', { initData: initData(700), path: 'chatAdmin', shallow: true });
   t('/admin-read: создателю виден только его чат в списке', r.status === 200 && Object.keys(r.json.data).join() === KEY2, r);
   r = await post('/admin-read', { initData: initData(700), path: 'chatAdmin/' + KEY2 + '/daily' });

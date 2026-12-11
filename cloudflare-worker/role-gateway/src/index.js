@@ -710,6 +710,27 @@ function loginRequestKeyboard(requestId) {
   return { inline_keyboard: [[{ text: '✅ Разрешить', callback_data: 'la:' + requestId }, { text: '❌ Отклонить', callback_data: 'ld:' + requestId }]] };
 }
 
+// Ссылка на группу → номер для хранителя видеочата. Понимает: -100…, t.me/c/<номер>/…, t.me/<имя>, @имя.
+// Закрытые приглашения (t.me/+…) по ссылке в номер не превратить — бот в чате не состоит; просим ссылку на любое сообщение группы (t.me/c/…).
+async function resolveKeeperChat(env, raw) {
+  const text = String(raw || '').trim();
+  if (/^-100\d{5,14}$/.test(text)) return { ok: true, id: text, title: null };
+  const m = text.match(/^(?:https?:\/\/)?(?:www\.)?(?:t|telegram)\.me\/(.+?)\/?(?:[?#].*)?$/i) || text.match(/^@([A-Za-z0-9_]{4,32})$/);
+  if (!m) return { ok: false, error: 'Вставьте ссылку на группу: t.me/имя, @имя или ссылку на любое её сообщение (t.me/c/…). Номер вида -100… тоже подойдёт.' };
+  const path = m[1].replace(/^\/+/, '');
+  const priv = path.match(/^c\/(\d{5,14})(?:\/|$)/);
+  if (priv) return { ok: true, id: '-100' + priv[1], title: null };
+  if (/^(\+|joinchat\/)/i.test(path)) return { ok: false, error: 'Это ссылка-приглашение: по ней номер группы не узнать. Откройте в группе любое сообщение → «Копировать ссылку» (получится t.me/c/…/…) и вставьте её.' };
+  const name = path.split('/')[0];
+  if (!/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(name) || /^(addstickers|joinchat|share|setlanguage|proxy|socks|login|iv|s)$/i.test(name)) return { ok: false, error: 'Не похоже на ссылку на группу.' };
+  const info = await tgApi(env, 'getChat', { chat_id: '@' + name });
+  if (!info.ok || !info.result) return { ok: false, error: 'Telegram не нашёл «' + name + '». Это должна быть публичная группа; для закрытой вставьте ссылку на её сообщение (t.me/c/…).' };
+  const c = info.result;
+  if (!['group', 'supergroup', 'channel'].includes(c.type)) return { ok: false, error: 'Это не группа и не канал.' };
+  if (!/^-100\d{5,14}$/.test(String(c.id))) return { ok: false, error: 'У этой группы нужный номер не получен — вставьте ссылку на её сообщение (t.me/c/…).' };
+  return { ok: true, id: String(c.id), title: c.title || null };
+}
+
 async function tgApi(env, method, payload, timeoutMs = 8000) {
   try {
     const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
@@ -2191,10 +2212,19 @@ export default {
         // Хранитель видеочата Telegram (tools/videochat-keeper): список групп и выключатель. Только владелец проекта (выше отсечены остальные).
         if (action === 'keeper-list' || action === 'keeper-add' || action === 'keeper-remove' || action === 'keeper-on' || action === 'keeper-off') {
           const upd = {};
-          if (action === 'keeper-add' || action === 'keeper-remove') {
+          let added = null;
+          if (action === 'keeper-remove') {
             const ck = String(body.chatId === undefined ? '' : body.chatId).trim();
             if (!/^-100\d{5,14}$/.test(ck)) return jsonResponse({ error: 'нужен номер группы вида -100…' }, 400);
-            upd[`videochatKeeper/chats/${ck}`] = action === 'keeper-add' ? { at: Date.now(), by: String(verified.userId) } : null;
+            upd[`videochatKeeper/chats/${ck}`] = null;
+          }
+          if (action === 'keeper-add') {
+            // Группу можно указать ссылкой (t.me/имя, @имя, t.me/c/…/…) или номером -100…
+            const raw = String(body.link !== undefined ? body.link : (body.chatId === undefined ? '' : body.chatId)).trim().slice(0, 200);
+            const found = await resolveKeeperChat(env, raw);
+            if (!found.ok) return jsonResponse({ error: found.error }, 400);
+            upd[`videochatKeeper/chats/${found.id}`] = { at: Date.now(), by: String(verified.userId), ...(found.title ? { title: String(found.title).slice(0, 80) } : {}) };
+            added = { id: found.id, title: found.title || null };
           }
           if (action === 'keeper-on') upd['videochatKeeper/enabled'] = true;
           if (action === 'keeper-off') upd['videochatKeeper/enabled'] = false;
@@ -2204,7 +2234,10 @@ export default {
           }
           const rr = await dbReadAdmin(env, '/videochatKeeper.json');
           const cur = rr.ok ? ((await rr.json()) || {}) : {};
-          return jsonResponse({ ok: true, enabled: cur.enabled !== false, chats: Object.keys(cur.chats || {}).filter((k) => /^-100\d{5,14}$/.test(k)) });
+          const ids = Object.keys(cur.chats || {}).filter((k) => /^-100\d{5,14}$/.test(k));
+          const titles = {};
+          ids.forEach((k) => { const t = cur.chats[k] && cur.chats[k].title; if (typeof t === 'string') titles[k] = t.slice(0, 80); });
+          return jsonResponse({ ok: true, enabled: cur.enabled !== false, chats: ids, titles, ...(added ? { added } : {}) });
         }
         // Бан по расписанию (только владелец проекта): sched-add {userId, at (мс), name?, username?, reason?} · sched-list · sched-cancel {userId}
         if (action === 'sched-add' || action === 'sched-list' || action === 'sched-cancel') {

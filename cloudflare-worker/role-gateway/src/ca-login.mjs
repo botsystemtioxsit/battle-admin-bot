@@ -139,6 +139,19 @@ export function createCaLogin(deps) {
       const at = Number(res && res.at) || 0;
       return ok({ reqAt, at, list: cleanChats(res && res.list), pending: reqAt > at, err: clean(res && res.err, 200) });
     }
+    if (action === 'cloud-status') {
+      const r = await deps.dbRead('chatAdmin/_global/caStatus');
+      if (!r || typeof r !== 'object') return ok({ status: null });
+      return ok({ status: { at: Number(r.at) || 0, mode: clean(r.mode, 12), accounts: Number(r.accounts) || 0, scripts: Number(r.scripts) || 0, joined: Number(r.joined) || 0,
+        running: !!r.running, lines: (Array.isArray(r.lines) ? r.lines : []).slice(-10).map((l) => clean(l, 200)) } });
+    }
+    if (action === 'cloud-run') {
+      const last = Number(await deps.dbRead('chatAdmin/_global/caRunAt')) || 0;
+      if (now() - last < 60000) return bad('Запуск уже просили меньше минуты назад. Подождите.', 429);
+      try { await deps.dispatchCloud(); } catch (e) { return bad('Не удалось запустить облако на GitHub: ' + clean((e && e.message) || e, 160), 502); }
+      await deps.dbWrite('chatAdmin/_global/caRunAt', now());
+      return ok();
+    }
     if (action === 'scripts-get') {
       const r = await deps.dbRead('chatAdmin/_global/caScripts');
       return ok({ data: r && typeof r.data === 'string' ? r.data : null, at: Number(r && r.at) || 0 });
@@ -228,6 +241,12 @@ export function createCaLogin(deps) {
     if (op === 'scripts') {
       const r = await deps.dbRead('chatAdmin/_global/caScripts');
       return ok({ data: r && typeof r.data === 'string' ? r.data : null, at: Number(r && r.at) || 0 });
+    }
+    if (op === 'status') {
+      const n = (v) => Math.max(0, Math.min(1000, Math.floor(Number(v) || 0)));
+      const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-10).map((l) => clean(l, 200)).filter(Boolean);
+      await deps.dbWrite('chatAdmin/_global/caStatus', { at: now(), mode: clean(body.mode, 12), accounts: n(body.accounts), scripts: n(body.scripts), joined: n(body.joined), running: !!body.running, lines });
+      return ok();
     }
     if (op === 'chat-requests') {
       const reqs = (await deps.dbRead('chatAdmin/_global/caChatReq')) || {};

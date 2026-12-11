@@ -1394,6 +1394,9 @@ function getCaLogin(env) {
     dispatch: (req) => ghApi(`/repos/${GITHUB_OWNER}/${DATA_REPO}/actions/workflows/ca-login.yml/dispatches`, env.GITHUB_TOKEN, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: 'main', inputs: { req } }),
     }),
+    dispatchCloud: () => ghApi(`/repos/${GITHUB_OWNER}/launcher/actions/workflows/chat-accounts-cloud.yml/dispatches`, env.GITHUB_TOKEN, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: 'main' }),
+    }),
     jwks: async () => { const r = await fetch(`${OIDC_ISSUER}/.well-known/jwks`, { headers: { 'User-Agent': 'battle-role-gateway' } }); if (!r.ok) throw new Error('JWKS ' + r.status); return r.json(); },
   });
   caLoginHolder = { key, inst };

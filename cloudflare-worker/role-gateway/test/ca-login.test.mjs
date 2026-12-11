@@ -22,6 +22,7 @@ const store = {};
 const get = (p) => p.split('/').reduce((n, k) => (n == null ? null : n[k] === undefined ? null : n[k]), store);
 function set(p, v) { const ps = p.split('/'); let n = store; for (let i = 0; i < ps.length - 1; i++) { if (typeof n[ps[i]] !== 'object' || !n[ps[i]]) n[ps[i]] = {}; n = n[ps[i]]; } if (v === null) delete n[ps.at(-1)]; else n[ps.at(-1)] = JSON.parse(JSON.stringify(v)); }
 const dispatched = [];
+let cloudFail = false, cloudRuns = 0;
 let dispatchFail = false;
 const api = createCaLogin({
   dbRead: async (p) => { const v = get(p); return v == null ? null : JSON.parse(JSON.stringify(v)); },
@@ -31,6 +32,7 @@ const api = createCaLogin({
   unseal: async (s) => Buffer.from(s.replace(/^sealed:/, ''), 'base64').toString(),
   dispatch: async (req) => { if (dispatchFail) throw new Error('нет прав'); dispatched.push(req); },
   jwks: async () => ({ keys: [jwk] }),
+  dispatchCloud: async () => { if (cloudFail) throw new Error('нет прав'); cloudRuns++; },
 });
 const WF = 'botsystemtioxsit/battle-data-admin-bot/.github/workflows/ca-login.yml';
 
@@ -110,6 +112,18 @@ const rec = store.chatAdmin._global.caAccounts.acc1;
 t('сессия запечатана, открытой нет', rec.sealed.startsWith('sealed:') && !JSON.stringify(store).includes(SESSION) && !JSON.stringify(store).includes('79990001122'));
 t('номер замаскирован', /•/.test(rec.phone) && !rec.phone.includes('9990001'));
 t('вход помечен done', (await api.panel({ action: 'status', req })).body.state === 'done');
+
+// --- состояние облака и кнопка запуска ---
+t('статус: пока пусто', (await api.panel({ action: 'cloud-status' })).body.status === null);
+t('статус от облака принят и очищен', (await api.cloudRunner({ op: 'status', mode: 'worker<b>', accounts: 2, scripts: 1, joined: 3, running: true, lines: ['зашёл в видеочат #\n<b>x</b>', '', 'ещё'] })).status === 200);
+const cs = (await api.panel({ action: 'cloud-status' })).body.status;
+t('статус виден панели', cs.accounts === 2 && cs.scripts === 1 && cs.joined === 3 && cs.running === true && cs.lines.length === 2 && cs.lines[0] === 'зашёл в видеочат # <b>x</b>' && cs.mode === 'worker<b>' && cs.at > 0, cs);
+t('запуск облака', (await api.panel({ action: 'cloud-run' })).status === 200 && cloudRuns === 1);
+t('частый запуск отклонён', (await api.panel({ action: 'cloud-run' })).status === 429 && cloudRuns === 1);
+store.chatAdmin._global.caRunAt = 0; cloudFail = true;
+const cf = await api.panel({ action: 'cloud-run' });
+t('сбой запуска — понятная причина', cf.status === 502 && /нет прав/.test(cf.body.error));
+cloudFail = false;
 
 // --- список чатов аккаунта ---
 t('чаты: аккаунта нет — 404', (await api.panel({ action: 'chats-request', name: 'nope' })).status === 404);

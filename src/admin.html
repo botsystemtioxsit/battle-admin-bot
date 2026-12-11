@@ -4911,7 +4911,7 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
   const KP_CLOUD_WF = 'chat-accounts-cloud.yml';
   const KP_CLOUD_CACHE_MS = 3 * 60 * 1000;
   const KP_CLOUD_BTN_MS = 15 * 1000;
-  let kpCloud = null, kpCloudAt = 0, kpCloudBusy = false, kpCloudErr = '';
+  let kpCloud = null, kpCloudAt = 0, kpCloudBusy = false, kpCloudErr = '', kpCloudSt = undefined, kpCloudNote = '';
   function kpCloudDur(ms) {
     const m = Math.max(0, Math.floor(ms / 60000));
     return m >= 60 ? Math.floor(m / 60) + ' ч ' + (m % 60) + ' мин' : m + ' мин';
@@ -4954,6 +4954,20 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
     if (!cur && !last && !off) out.lines.push('Запусков пока не было.');
     return out;
   }
+  // Чистая функция: то, что облако само сообщило о себе, простыми словами (проверяется отдельно)
+  function kpCloudStatusInfo(st, now, ghRunning) {
+    if (st === undefined) return null;
+    if (st === null) return { tone: ghRunning ? 'warn' : 'idle', head: 'Облако пока не сообщало о себе.', lines: ghRunning ? ['Оно запущено, но ещё на старом коде или только стартует. Подождите минуту и нажмите «Обновить».'] : ['Оно не запускалось с нового кода.'] };
+    const age = Math.max(0, Math.floor((now - st.at) / 60000));
+    const stale = age >= 4;
+    const out = { tone: stale ? 'warn' : 'ok', head: 'Облако отвечало ' + (age < 1 ? 'только что' : age + ' мин назад') + (stale ? ' — давно, возможно, оно остановилось.' : '.'), lines: [] };
+    out.lines.push('Аккаунтов: ' + st.accounts + ' · скриптов: ' + st.scripts + ' · сидит в видеочатах: ' + st.joined + (st.mode === 'worker' ? ' · настройки из панели' : st.mode === 'bundle' ? ' · по старому секрету GitHub' : ''));
+    if (!st.accounts) out.lines.push('Нет подключённых аккаунтов: подключите аккаунт ниже.');
+    else if (!st.scripts) out.lines.push('Нет скриптов: добавьте скрипт ниже, иначе в видеочат никто не зайдёт.');
+    else if (!st.joined) out.lines.push('Скрипты есть, но в видеочатах пока никого нет: смотрите последние сообщения ниже.');
+    (st.lines || []).slice(-5).forEach(l => out.lines.push('› ' + l));
+    return out;
+  }
   async function kpCloudLoad(force) {
     const now = Date.now();
     if (kpCloudBusy) return;
@@ -4971,6 +4985,9 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
       const runs = await runsR.json();
       kpCloud = kpCloudSummary(wf, runs && runs.workflow_runs, Date.now());
       kpCloudErr = '';
+      if (typeof canManageRoles === 'function' && canManageRoles()) {
+        try { const r = await caWorker({ action: 'cloud-status' }); kpCloudSt = r.status || null; } catch (_) { /* без статуса */ }
+      }
     } catch (e) {
       kpCloudErr = 'Не удалось получить состояние: ' + ((e && e.message) || e);
     }
@@ -5390,8 +5407,28 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
       e.style.cssText = 'text-align:left; padding:6px 0 0; color:var(--red,#ff3b5c);';
       card.appendChild(e);
     }
+    const si = kpCloudStatusInfo(kpCloudSt, Date.now(), !!(kpCloud && kpCloud.tone === 'ok'));
+    if (si) {
+      const h = lfEl('div', 'status-line', si.head); h.style.cssText = 'margin-top:8px;' + (si.tone === 'warn' ? 'color:var(--yellow,#fcee0a);' : '');
+      card.appendChild(h);
+      si.lines.forEach(l => { const d = lfEl('div', 'admin-empty', l); d.style.cssText = 'text-align:left; padding:2px 0; word-break:break-word;'; card.appendChild(d); });
+    }
+    if (kpCloudNote) { const n = lfEl('div', 'status-line', kpCloudNote); n.style.cssText = 'margin-top:8px; color:var(--green,#3cff9a);'; card.appendChild(n); kpCloudNote = ''; }
     const row = lfEl('div', '');
     row.style.cssText = 'display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;';
+    if (typeof canManageRoles === 'function' && canManageRoles()) {
+      const running = !!(kpCloud && kpCloud.tone === 'ok');
+      const go = lfEl('button', 'btn btn-gold', running ? 'Перезапустить облако' : 'Запустить облако');
+      go.style.cssText = 'padding:8px 16px; font-size:12px;';
+      go.addEventListener('click', async () => {
+        if (running && !confirm('Облако сейчас работает. Перезапуск на несколько секунд выведет аккаунт из видеочатов, потом он зайдёт снова. Продолжить?')) return;
+        go.disabled = true;
+        try { await caWorker({ action: 'cloud-run' }); kpCloudNote = 'Запуск отправлен. Облако стартует за 20–60 секунд, нажмите «Обновить» чуть позже.'; kpCloudAt = 0; }
+        catch (e) { kpCloudErr = 'Не вышло: ' + ((e && e.message) || e); }
+        kpRender();
+      });
+      row.appendChild(go);
+    }
     const rf = lfEl('button', 'btn btn-line', 'Обновить');
     rf.style.cssText = 'padding:8px 16px; font-size:12px;';
     rf.addEventListener('click', async () => { await kpCloudLoad(true); kpRender(); });

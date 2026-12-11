@@ -112,6 +112,18 @@ export function createCaLogin(deps) {
       await deps.dbDelete(ACC(name));
       return ok();
     }
+    if (action === 'scripts-get') {
+      const r = await deps.dbRead('chatAdmin/_global/caScripts');
+      return ok({ data: r && typeof r.data === 'string' ? r.data : null, at: Number(r && r.at) || 0 });
+    }
+    if (action === 'scripts-set') {
+      const data = body.data;
+      if (typeof data !== 'string' || data.length > 300000) return bad('Данные неверные или слишком большие.');
+      let o; try { o = JSON.parse(data); } catch { return bad('Данные — не JSON.'); }
+      if (!o || o.v !== 1 || !Array.isArray(o.scripts) || o.scripts.length > 50) return bad('Неверный состав настроек.');
+      await deps.dbWrite('chatAdmin/_global/caScripts', { at: now(), data });
+      return ok({ at: now() });
+    }
     // дальше — действия над одним входом
     const req = String((body && body.req) || '');
     if (!REQ_RE.test(req)) return bad('Неверный номер входа.');
@@ -186,6 +198,10 @@ export function createCaLogin(deps) {
   // ---------- облачная задача (chat-accounts-cloud.yml в launcher): отдаёт входы аккаунтов ----------
   async function cloudRunner(body) {
     const op = String((body && body.op) || '');
+    if (op === 'scripts') {
+      const r = await deps.dbRead('chatAdmin/_global/caScripts');
+      return ok({ data: r && typeof r.data === 'string' ? r.data : null, at: Number(r && r.at) || 0 });
+    }
     if (op !== 'accounts') return bad('Неизвестная операция.');
     const accs = (await deps.dbRead('chatAdmin/_global/caAccounts')) || {};
     const list = [];

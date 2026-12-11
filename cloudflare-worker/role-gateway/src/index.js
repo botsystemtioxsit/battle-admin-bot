@@ -1136,6 +1136,9 @@ const BOT_COMMANDS_GROUP_ADMIN = [
 const BOT_SHORT_DESCRIPTION = 'Терминал TIOXSIT: админ-бот для Telegram-чатов — статистика, модерация, проверка новичков.';
 const BOT_DESCRIPTION = 'Терминал TIOXSIT — админ-бот для Telegram-чатов.\n\n➕ Добавьте бота в свою группу и сделайте администратором\n📊 Статистика входов, модерация, проверка «я не бот»\n💬 /chats — настройки ваших чатов\n\nНажмите «Start», чтобы начать.';
 
+// Сайт с инструкцией: кнопка «Как пользоваться» в /start (страница лежит в public/ghost-shell этого репозитория).
+const GUIDE_URL = 'https://botsystemtioxsit.github.io/battle-admin-bot/public/ghost-shell/#instruction';
+
 function ecosystemMessage() {
   const text = [
     '🌐 Терминал TIOXSIT — бот для администрирования Telegram-чатов.',
@@ -1143,6 +1146,7 @@ function ecosystemMessage() {
     '➕ Добавьте бота в свою группу, сделайте его администратором и напишите там /admin_on.',
     '💬 Свои чаты, статистику и настройки открывает команда /chats.',
     '🛠 Админ-панель — управление проектом (для команды).',
+    '📖 Подробная инструкция со схемами — по кнопке «Как пользоваться».',
     '',
     'Все команды — в меню слева от поля ввода или /help.',
   ].join('\n');
@@ -1152,6 +1156,7 @@ function ecosystemMessage() {
     reply_markup: {
       inline_keyboard: [
         [{ text: '🛠 Админ-панель', web_app: { url: `${ADMIN_PANEL_URL}?v=${stamp}` } }, { text: '➕ Добавить бота в группу', url: 'https://t.me/troll_battle_Terminal_bot?startgroup=true' }],
+        [{ text: '📖 Как пользоваться', url: GUIDE_URL }],
       ],
     },
   };
@@ -1239,6 +1244,7 @@ async function handleBotMessage(env, message) {
   } else if (command === '/help') {
     await tgApi(env, 'sendMessage', {
       chat_id: chatId,
+      reply_markup: { inline_keyboard: [[{ text: '📖 Как пользоваться', url: GUIDE_URL }]] },
       text: 'Терминал экосистемы TIOXSIT.\n\n/start — главное меню и все наши проекты\n/apps — все проекты экосистемы\n/chats — мои чаты (статистика и настройки бота)\n/video — открыть ВидеоЧат\n/game — открыть Тролль-Баттл\n/launcher — скачать Ghost Shell Launcher\n/admin — админ-панель (для команды)\n/requests — ожидающие запросы на вход\n\nКод устройства из приложения (6 символов) просто отправь сюда сообщением — устройство подключится к твоему аккаунту.\n\nКогда кто-то запрашивает вход в твой аккаунт (в игре, в ВидеоЧате или в панели), бот пишет сюда с кнопками «Разрешить» и «Отклонить».\n\nВидеозвонки для Telegram-чатов: добавь бота в группу и сделай его администратором (права не нужны), администратор группы пишет там /connect, потом любой участник — /call.',
     });
   } else if (command === '/requests') {

@@ -248,6 +248,37 @@
   /* карточка-раздел — вместо простой линии-разделителя между блоками
      настроек: явная рамка сразу показывает, где кончается один раздел
      и начинается следующий, вместо сплошной ленты одинаковых полей */
+  /* Администрация (v5.72): компактный список, настройка по нажатию */
+  .adm-sum{ display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:8px; margin-bottom:14px; }
+  .adm-sum .stat-tile{ margin:0; }
+  .adm-add{ display:flex; gap:8px; }
+  .adm-add .field-input{ flex:1; min-width:0; }
+  .adm-add .btn{ padding:9px 16px; }
+  .adm-found{ display:flex; align-items:center; gap:10px; margin-top:12px; padding:10px 12px; background:var(--panel-2); border-radius:var(--radius); flex-wrap:wrap; }
+  .adm-found .who{ flex:1; min-width:140px; }
+  .adm-found .who b{ display:block; font-size:13.5px; }
+  .adm-found .who small{ color:var(--muted); font-size:11.5px; }
+  .adm-tools{ display:flex; flex-direction:column; gap:10px; margin-bottom:12px; }
+  .adm-chips{ display:flex; gap:6px; flex-wrap:wrap; }
+  .adm-chip{ border:1px solid var(--line); background:transparent; color:var(--muted); border-radius:99px; padding:5px 12px; font-size:12px; cursor:pointer; }
+  .adm-chip.on{ background:var(--gold); color:var(--on-gold); border-color:var(--gold); }
+  .adm-row{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius-lg); margin-bottom:10px; overflow:hidden; }
+  .adm-row.open{ border-color:var(--gold); }
+  .adm-head{ display:flex; align-items:center; gap:10px; padding:12px 14px; cursor:pointer; }
+  .adm-head .nm{ min-width:0; flex:1; }
+  .adm-head .nm b{ display:block; font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .adm-head .nm small{ color:var(--muted); font-size:11.5px; }
+  .adm-tags{ display:flex; gap:5px; flex-wrap:wrap; padding:0 14px 12px; }
+  .adm-tag{ font-size:11px; padding:2px 8px; border-radius:99px; background:var(--panel-2); color:var(--text); }
+  .adm-tag.none{ color:var(--muted); }
+  .adm-detail{ border-top:1px solid var(--line); padding:12px 14px 14px; }
+  .adm-detail h4{ margin:12px 0 2px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+  .adm-detail h4:first-child{ margin-top:0; }
+  .adm-presets{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; }
+  .adm-presets .btn{ padding:6px 11px; font-size:11.5px; background:var(--panel-2); color:var(--text); }
+  .adm-presets .btn.warn{ color:var(--live); }
+  .adm-foot{ display:flex; justify-content:space-between; gap:8px; margin-top:12px; align-items:center; flex-wrap:wrap; }
+  .adm-foot small{ color:var(--muted); font-size:11.5px; }
   .admin-card{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius-lg); padding:16px 18px; margin-bottom:14px; }
   .admin-card .section-label{ margin-top:0; }
   .admin-card.live{ border-color:var(--live); }
@@ -420,7 +451,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
       <span class="menu-count" id="menu-count"></span>
     </button>
-    <div class="brand">GHOST SHELL<span>.</span> TERMINAL <span class="brand-version" id="admin-version" title="Версия приложения. v5.71: выбор чата — карточки вместо выпадающего списка; администраторы Telegram-чата получают доступ сразу при входе в панель. v5.68: третья страница chats.html для владельцев чатов (только их чаты), команда бота /chats. v5.66: панель разделена на две страницы — «Терминал» остаётся для чатов, Тролль-Баттл, ВидеоЧат, Лаунчер и VPN переехали в закрытую панель владельца (owner.html). v5.65: бан в назначенное время — форма в «Баны везде» и команды Терминала gbanat, gbanlist, gbancancel; Worker выполняет по cron. v5.64: «Бэкапы» — кнопка «Запустить проверку приложений» (недельная проверка, только владелец). v5.63: Терминал — команда chaton (включить чат или канал по номеру), chats показывает «канал/чат». v5.62: «Бан везде» ещё и блокирует устройства человека в игре и ВидеоЧате (по метке устройства). v5.61: «Баны везде» — список людей одним куском; новые чаты и каналы владельца сразу получают весь чёрный список; бот работает и в каналах. v5.59: вкладка «Чаты → Видеочат Telegram» — инструкция по подключению, список групп и выключатель хранителя видеочата. v5.58: команда Терминала videochat (list, add, remove, on, off) управляет хранителем видеочата Telegram. v5.49: история «Эфира» не стирается при закрытии приложения. v5.48: в «Аккаунте» почту можно отвязать и заменить на другую (старая перестаёт пускать). v5.47: эфиры проектов выглядят так же, как эфир Тролль-Баттл; общий «Эфир всех проектов» в зоне «Админ»; у приложений настоящие значки. v5.46: «Эфир» у каждого проекта (ВидеоЧат, лаунчер, VPN, чаты) со своей статистикой и вкладка «Общая численность» в зоне «Админ». v5.45: без смайликов; общие разделы (Терминал, Аккаунт, Приложения, Супердоступ) вынесены в кнопку «Админ» внизу меню. Панель сама обновляется до новой версии (не посреди команды Терминала, запроса к серверу или набора текста). v5.44: время на кнопку «Я не бот» теперь от 3 секунд. v5.43: «База данных» убрана совсем; админу Супердоступ выдаёт приложения «Чаты», «VPN», «Лаунчер» (Администрация); создатель чата, подключивший бота сам (/admin_on), видит в панели только свои чаты («Мои чаты»). v5.42: время на кнопку «Я не бот» теперь в секундах (по умолчанию 10, от 10 до 600), выгон ровно по сроку. v5.41: проверка «я не бот» для новичков чата теперь включена по умолчанию (выключить — /set captcha off или переключатель в «Чаты → Обзор»). v5.40: вкладка «Чаты → Рассылки» — регулярные сообщения в чаты от ваших ботов: несколько вариантов текста, расписание, тихие часы, несколько ботов по очереди, проверка и пробная отправка. v5.39: проверка «я не бот» для новичков чата — кнопка, выгон по таймеру, переключатель и время в «Чаты → Обзор», счётчики. v5.38: «Бан везде» — один бан сразу во всех чатах бота, в игре и в ВидеоЧате (вкладка «Баны везде», кнопка в карточках игрока и участника, команды Терминала gban и ungban). v5.37: приложение «Чаты» — админ-бот Telegram-чатов (статистика входов: кто, когда и как зашёл, по какой ссылке; модерация; настройки), команды Терминала chats и chatstats. v5.36: VPN (Gateway Plus) — отдельное четвёртое приложение рядом с «Тролль-Баттл», «ВидеоЧат» и «Лаунчер»; переключатель приложений сверху переделан: одна кнопка «сейчас здесь» со значком и пояснением, по нажатию — список. v5.35: в приложении «Лаунчер» вторая вкладка «Gateway Plus» — аккаунты личного VPN (плагин Gateway Plus): список, поиск, блокировка с причиной (аккаунт и компьютер) и разблокировка через Worker, список заблокированных компьютеров. v5.34: третье приложение «Сообщения в лаунчере» (только Супердоступ) — ошибки и предложения, которые люди присылают из Ghost Shell Launcher: скриншоты, статус, ответ (человек видит его в лаунчере), счётчик новых. v5.33: токены доступа и разделы базы, закрытые от чтения правилами (почты, имена, коды, привязки), панель читает через Worker — только для Супердоступа. v5.32: панель теперь называется Ghost Shell Terminal (вместо «БАТТЛ. Админ»). v5.31: уборка гостей теперь стирает и привязку владельца (owners), иначе гость ВидеоЧата с прежним id не мог создать профиль заново. v5.30: правки по проверке — у обычного игрока права от прошлой роли не действуют, вход по токену снова работает, новый профиль привязывается к владельцу как в игре. v5.29: «Мой аккаунт» для всех (кто вы, где подключены), профиль создаётся при первом заходе через бота, вкладки «Как работает бот» и «Наши продукты». v5.28: имя бота в подсказке «Сообщества» стало ссылкой. v5.27: в подсказках ВидеоЧата указан бот @troll_battle_Terminal_bot. v5.26: ВидеоЧат для Telegram-чатов — сообщества (подключение по /connect и одобрение владельцем), суб-админы со своей комнатой, админы и минеры, журнал комнаты. v5.25: панель умеет администрировать несколько приложений — Супердоступ выбирает каждому админу, что он администрирует (Тролль-Баттл и/или ВидеоЧат); добавлены вкладки ВидеоЧата: обзор, жалобы и блокировки. v5.24: в журнале у закрытой жалобы теперь понятная подпись. v5.23: жалобы теперь только на дискриминацию. v5.22: в «Журнале» появился блок «Жалобы игроков» — жалобы из окна итога боя в игре, с кнопками «Найти игрока» и «Закрыть жалобу». v5.21: в карточке игрока (Панель → найти игрока или выбрать из списка) у Супердоступа появилось «Удалить профиль» — с подтверждением вводом ID. До этого: «Заявки» и «Журнал» целиком, полка «Супердоступ», база справа по кнопке, логотип, масштаб (v5.20), несколько аккаунтов в приложении для компьютера (v5.19), новый вид «Полочки» (v5.18), пакетное удаление бэкапов (v5.17), версия приложения в шапке и значок (v5.16), вход и уведомления (v5.15), «Эфир» и «Терминал» (v5.14), скорость (v5.13).">v5.71</span></div>
+    <div class="brand">GHOST SHELL<span>.</span> TERMINAL <span class="brand-version" id="admin-version" title="Версия приложения. v5.72: «Администрация» переделана — сводка, добавление админа по ID, поиск и фильтр, компактный список с настройкой по нажатию, готовые наборы прав. v5.71: выбор чата — карточки вместо выпадающего списка; администраторы Telegram-чата получают доступ сразу при входе в панель. v5.68: третья страница chats.html для владельцев чатов (только их чаты), команда бота /chats. v5.66: панель разделена на две страницы — «Терминал» остаётся для чатов, Тролль-Баттл, ВидеоЧат, Лаунчер и VPN переехали в закрытую панель владельца (owner.html). v5.65: бан в назначенное время — форма в «Баны везде» и команды Терминала gbanat, gbanlist, gbancancel; Worker выполняет по cron. v5.64: «Бэкапы» — кнопка «Запустить проверку приложений» (недельная проверка, только владелец). v5.63: Терминал — команда chaton (включить чат или канал по номеру), chats показывает «канал/чат». v5.62: «Бан везде» ещё и блокирует устройства человека в игре и ВидеоЧате (по метке устройства). v5.61: «Баны везде» — список людей одним куском; новые чаты и каналы владельца сразу получают весь чёрный список; бот работает и в каналах. v5.59: вкладка «Чаты → Видеочат Telegram» — инструкция по подключению, список групп и выключатель хранителя видеочата. v5.58: команда Терминала videochat (list, add, remove, on, off) управляет хранителем видеочата Telegram. v5.49: история «Эфира» не стирается при закрытии приложения. v5.48: в «Аккаунте» почту можно отвязать и заменить на другую (старая перестаёт пускать). v5.47: эфиры проектов выглядят так же, как эфир Тролль-Баттл; общий «Эфир всех проектов» в зоне «Админ»; у приложений настоящие значки. v5.46: «Эфир» у каждого проекта (ВидеоЧат, лаунчер, VPN, чаты) со своей статистикой и вкладка «Общая численность» в зоне «Админ». v5.45: без смайликов; общие разделы (Терминал, Аккаунт, Приложения, Супердоступ) вынесены в кнопку «Админ» внизу меню. Панель сама обновляется до новой версии (не посреди команды Терминала, запроса к серверу или набора текста). v5.44: время на кнопку «Я не бот» теперь от 3 секунд. v5.43: «База данных» убрана совсем; админу Супердоступ выдаёт приложения «Чаты», «VPN», «Лаунчер» (Администрация); создатель чата, подключивший бота сам (/admin_on), видит в панели только свои чаты («Мои чаты»). v5.42: время на кнопку «Я не бот» теперь в секундах (по умолчанию 10, от 10 до 600), выгон ровно по сроку. v5.41: проверка «я не бот» для новичков чата теперь включена по умолчанию (выключить — /set captcha off или переключатель в «Чаты → Обзор»). v5.40: вкладка «Чаты → Рассылки» — регулярные сообщения в чаты от ваших ботов: несколько вариантов текста, расписание, тихие часы, несколько ботов по очереди, проверка и пробная отправка. v5.39: проверка «я не бот» для новичков чата — кнопка, выгон по таймеру, переключатель и время в «Чаты → Обзор», счётчики. v5.38: «Бан везде» — один бан сразу во всех чатах бота, в игре и в ВидеоЧате (вкладка «Баны везде», кнопка в карточках игрока и участника, команды Терминала gban и ungban). v5.37: приложение «Чаты» — админ-бот Telegram-чатов (статистика входов: кто, когда и как зашёл, по какой ссылке; модерация; настройки), команды Терминала chats и chatstats. v5.36: VPN (Gateway Plus) — отдельное четвёртое приложение рядом с «Тролль-Баттл», «ВидеоЧат» и «Лаунчер»; переключатель приложений сверху переделан: одна кнопка «сейчас здесь» со значком и пояснением, по нажатию — список. v5.35: в приложении «Лаунчер» вторая вкладка «Gateway Plus» — аккаунты личного VPN (плагин Gateway Plus): список, поиск, блокировка с причиной (аккаунт и компьютер) и разблокировка через Worker, список заблокированных компьютеров. v5.34: третье приложение «Сообщения в лаунчере» (только Супердоступ) — ошибки и предложения, которые люди присылают из Ghost Shell Launcher: скриншоты, статус, ответ (человек видит его в лаунчере), счётчик новых. v5.33: токены доступа и разделы базы, закрытые от чтения правилами (почты, имена, коды, привязки), панель читает через Worker — только для Супердоступа. v5.32: панель теперь называется Ghost Shell Terminal (вместо «БАТТЛ. Админ»). v5.31: уборка гостей теперь стирает и привязку владельца (owners), иначе гость ВидеоЧата с прежним id не мог создать профиль заново. v5.30: правки по проверке — у обычного игрока права от прошлой роли не действуют, вход по токену снова работает, новый профиль привязывается к владельцу как в игре. v5.29: «Мой аккаунт» для всех (кто вы, где подключены), профиль создаётся при первом заходе через бота, вкладки «Как работает бот» и «Наши продукты». v5.28: имя бота в подсказке «Сообщества» стало ссылкой. v5.27: в подсказках ВидеоЧата указан бот @troll_battle_Terminal_bot. v5.26: ВидеоЧат для Telegram-чатов — сообщества (подключение по /connect и одобрение владельцем), суб-админы со своей комнатой, админы и минеры, журнал комнаты. v5.25: панель умеет администрировать несколько приложений — Супердоступ выбирает каждому админу, что он администрирует (Тролль-Баттл и/или ВидеоЧат); добавлены вкладки ВидеоЧата: обзор, жалобы и блокировки. v5.24: в журнале у закрытой жалобы теперь понятная подпись. v5.23: жалобы теперь только на дискриминацию. v5.22: в «Журнале» появился блок «Жалобы игроков» — жалобы из окна итога боя в игре, с кнопками «Найти игрока» и «Закрыть жалобу». v5.21: в карточке игрока (Панель → найти игрока или выбрать из списка) у Супердоступа появилось «Удалить профиль» — с подтверждением вводом ID. До этого: «Заявки» и «Журнал» целиком, полка «Супердоступ», база справа по кнопке, логотип, масштаб (v5.20), несколько аккаунтов в приложении для компьютера (v5.19), новый вид «Полочки» (v5.18), пакетное удаление бэкапов (v5.17), версия приложения в шапке и значок (v5.16), вход и уведомления (v5.15), «Эфир» и «Терминал» (v5.14), скорость (v5.13).">v5.72</span></div>
     <div class="me" id="me-box" style="display:none;">
       <button type="button" class="zone-btn" id="zone-btn" aria-pressed="false">Админ</button>
       Вошёл как <b id="me-name">—</b><br>
@@ -1529,9 +1560,28 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
         <div class="admin-empty" id="device-trust-requests-empty" style="display:none;">Нет запросов на подтверждение устройств</div>
       </div>
 
-      <div class="section-label" id="admins-title">Модераторы и админы</div>
+      <div class="adm-sum" id="adm-summary"></div>
+
+      <div class="admin-card">
+        <div class="section-label" style="margin-top:0;">Добавить админа</div>
+        <div class="adm-add">
+          <input type="text" class="field-input" id="adm-add-q" placeholder="PLR-… или Telegram ID человека" autocomplete="off">
+          <button class="btn btn-gold" id="adm-add-find">Найти</button>
+        </div>
+        <div id="adm-add-result"></div>
+      </div>
+
+      <div class="adm-tools">
+        <input type="search" class="field-input" id="adm-search" placeholder="Поиск по имени или ID" autocomplete="off">
+        <div class="adm-chips" id="adm-filter">
+          <button type="button" class="adm-chip on" data-f="all">Все</button>
+          <button type="button" class="adm-chip" data-f="superadmin">Супердоступ</button>
+          <button type="button" class="adm-chip" data-f="admin">Админы</button>
+          <button type="button" class="adm-chip" data-f="moderator">Модераторы</button>
+        </div>
+      </div>
       <div id="admins-table-list"></div>
-      <div class="admin-empty" id="admins-table-empty" style="display:none;">Пока нет ни одного модератора/админа</div>
+      <div class="admin-empty" id="admins-table-empty" style="display:none;">Никого не нашлось</div>
       </div>
 
       <div id="super-section-tokens">
@@ -7015,83 +7065,205 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
       .catch((err) => { adminGrantsOk = false; console.error('Администрация: приложения админов', err); if (lastStaffRows.length) renderAdminsTable(lastStaffRows); });
   }
 
+  // v5.72: «Администрация» переделана. Сверху — сводка, «Добавить админа» по ID, поиск и фильтр; ниже компактный
+  // список (имя, роль, что человеку открыто — одной строкой), а настройка раскрывается по нажатию: приложения,
+  // права, готовые наборы. Права пишут те же функции, что и раньше (setAdminPermission, grantsWorker) — путь записи один.
+  const adminsUI = { open: null, q: '', f: 'all' };
+  const ADM_APP_TAGS = [
+    { id: 'app_troll', label: 'Игра' }, { id: 'app_videochat', label: 'ВидеоЧат' },
+  ];
+  const ADM_RIGHTS = PERMISSION_DEFS.filter((p) => p.id !== 'app_troll' && p.id !== 'app_videochat');
+  const ADM_PRESETS = [
+    { label: 'Модератор игры', perms: { app_troll: true, bans: true, clans: true }, grants: {} },
+    { label: 'Помощник чатов', perms: {}, grants: { chats: true } },
+    { label: 'Всё, кроме «Системы»', perms: { app_troll: true, bans: true, clans: true, stats: true, badges: true, beta: true, danger: false }, grants: {} },
+    { label: 'Снять всё', warn: true, perms: { app_troll: false, app_videochat: false, bans: false, clans: false, stats: false, badges: false, beta: false, danger: false }, grants: { chats: false, gateway: false, launcher: false } },
+  ];
+
+  function admTags(role, perms, grants) {
+    if (role === 'superadmin') return ['Всё открыто'];
+    const out = [];
+    if (perms.app_troll) out.push('Игра');
+    if (perms.app_videochat) out.push('ВидеоЧат');
+    GRANT_DEFS.forEach((g) => { if (grants[g.id]) out.push({ chats: 'Чаты', gateway: 'VPN', launcher: 'Лаунчер' }[g.id] || g.id); });
+    const n = ADM_RIGHTS.filter((p) => perms[p.id]).length;
+    if (n) out.push('Права: ' + n + ' из ' + ADM_RIGHTS.length);
+    return out;
+  }
+  function admToggle(attr, id, uid, on, label, enabled) {
+    return `<div class="toggle-row${on ? ' on' : ''}${enabled ? ' adm-t' : ''}" ${attr}="${escapeHtml(id)}" data-uid="${escapeHtml(uid)}" style="padding:9px 0;${enabled ? '' : ' opacity:0.55; cursor:default;'}">
+      <div class="toggle-check"></div><div class="toggle-label">${escapeHtml(label)}</div></div>`;
+  }
+
   function renderAdminsTable(staff) {
     lastStaffRows = staff;
     const listEl = document.getElementById('admins-table-list');
     const emptyEl = document.getElementById('admins-table-empty');
-    document.getElementById('admins-title').textContent = `Модераторы и админы (${staff.length})`;
-    if (!staff.length) {
-      listEl.innerHTML = '';
-      emptyEl.style.display = 'block';
-      return;
-    }
-    emptyEl.style.display = 'none';
+    const sumEl = document.getElementById('adm-summary');
+    if (!listEl) return;
+    const count = (r) => staff.filter(([, u]) => u.role === r).length;
+    sumEl.innerHTML = statTile(count('superadmin'), 'Супердоступ') + statTile(count('admin'), 'Админов') + statTile(count('moderator'), 'Модераторов (устар.)') + statTile(freshDeviceRequests().length, 'Запросов устройств');
+    document.querySelectorAll('#adm-filter .adm-chip').forEach((c) => c.classList.toggle('on', c.dataset.f === adminsUI.f));
 
-    listEl.innerHTML = staff.map(([uid, u]) => {
+    const q = adminsUI.q.trim().toLowerCase();
+    const rows = staff.filter(([uid, u]) => (adminsUI.f === 'all' || u.role === adminsUI.f)
+      && (!q || String(u.firstName || '').toLowerCase().includes(q) || String(u.playerId || '').toLowerCase().includes(q) || uid.toLowerCase().includes(q)));
+    emptyEl.style.display = rows.length ? 'none' : 'block';
+    emptyEl.textContent = staff.length ? 'Никого не нашлось' : 'Пока нет ни одного админа';
+
+    listEl.innerHTML = rows.map(([uid, u]) => {
       const role = u.role;
       const isSuper = role === 'superadmin';
       const perms = resolvePermissions(u);
-      const togglesHtml = PERMISSION_DEFS.map((p) => `
-        <div class="toggle-row${perms[p.id] ? ' on' : ''}${isSuper ? '' : ' admins-perm-toggle'}" data-uid="${uid}" data-perm="${p.id}" style="padding:9px 0;${isSuper ? ' opacity:0.55; cursor:default;' : ''}">
-          <div class="toggle-check"></div>
-          <div class="toggle-label">${escapeHtml(p.label)}</div>
-        </div>
-      `).join('');
       const g = adminGrants[uid] || {};
-      const grantsHtml = (isSuper || role !== 'admin') ? '' : GRANT_DEFS.map((p) => `
-        <div class="toggle-row${g[p.id] ? ' on' : ''}${adminGrantsOk ? ' admins-grant-toggle' : ''}" data-uid="${uid}" data-grant="${p.id}" style="padding:9px 0;${adminGrantsOk ? '' : ' opacity:0.55; cursor:default;'}">
-          <div class="toggle-check"></div>
-          <div class="toggle-label">${escapeHtml(p.label)}</div>
+      const open = adminsUI.open === uid;
+      const tags = admTags(role, perms, g);
+      const avatar = u.avatarData && /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(u.avatarData)
+        ? ` background-image:url('${u.avatarData}'); background-size:cover; background-position:center;` : '';
+      let detail = '';
+      if (open) {
+        const canEdit = !isSuper;
+        const appRows = ADM_APP_TAGS.map((p) => admToggle('data-perm', p.id, uid, !!perms[p.id], (PERMISSION_DEFS.find((d) => d.id === p.id) || {}).label || p.label, canEdit)).join('')
+          + (role === 'admin' ? GRANT_DEFS.map((d) => admToggle('data-grant', d.id, uid, !!g[d.id], d.label, adminGrantsOk)).join('') : '');
+        const rightRows = ADM_RIGHTS.map((p) => admToggle('data-perm', p.id, uid, !!perms[p.id], p.label, canEdit)).join('');
+        detail = `<div class="adm-detail">
+          ${isSuper ? '<div class="admin-empty" style="text-align:left; padding:0 0 4px;">Супердоступ: всё открыто по умолчанию, настраивать нечего.</div>' : `
+          <h4>Быстрая настройка</h4>
+          <div class="adm-presets">${ADM_PRESETS.map((pr, i) => `<button type="button" class="btn${pr.warn ? ' warn' : ''}" data-preset="${i}" data-uid="${escapeHtml(uid)}">${escapeHtml(pr.label)}</button>`).join('')}</div>
+          <h4>Что администрирует</h4>${appRows}
+          ${adminGrantsOk || role !== 'admin' ? '' : '<div class="admin-empty" style="text-align:left; padding:4px 0;">Приложения «Чаты», «VPN», «Лаунчер» сейчас не прочитались: проверь связь с Worker.</div>'}
+          <h4>Права</h4>${rightRows}
+          <div class="adm-foot"><small>Изменения сохраняются сразу и пишутся в Журнал.</small>
+            <button type="button" class="btn adm-demote" data-uid="${escapeHtml(uid)}" style="background:var(--panel-2); color:var(--live); padding:7px 12px; font-size:12px;">Забрать роль${uid === myTelegramId ? ' (себе нельзя)' : ''}</button></div>`}
+        </div>`;
+      }
+      return `<div class="adm-row${open ? ' open' : ''}" data-uid="${escapeHtml(uid)}">
+        <div class="adm-head" data-toggle="${escapeHtml(uid)}" role="button" tabindex="0" aria-expanded="${open}">
+          <div class="r-avatar" style="width:36px; height:36px; margin-bottom:0; font-size:12px; flex-shrink:0;${avatar}">${avatar ? '' : escapeHtml((u.firstName || '??').slice(0, 2).toUpperCase())}</div>
+          <div class="nm"><b>${escapeHtml(u.firstName || 'Без имени')}</b><small>${escapeHtml(u.playerId || uid)}</small></div>
+          <div class="u-role-badge role-${escapeHtml(role)}">${escapeHtml(ROLE_LABELS[role] || role)}</div>
         </div>
-      `).join('');
-      return `
-        <div class="admin-card">
-          <div style="display:flex; align-items:center; gap:10px; margin-bottom:4px;">
-            <div class="r-avatar" style="width:36px; height:36px; margin-bottom:0; font-size:12px; flex-shrink:0;${u.avatarData ? ` background-image:url('${escapeHtml(u.avatarData)}'); background-size:cover; background-position:center;` : ''}">${u.avatarData ? '' : escapeHtml((u.firstName || '??').slice(0, 2).toUpperCase())}</div>
-            <div style="min-width:0; flex:1;">
-              <div style="font-size:13.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(u.firstName || 'Без имени')}</div>
-              <div style="font-size:11.5px; color:var(--muted);">${escapeHtml(u.playerId || uid)}</div>
-            </div>
-            <div class="u-role-badge role-${role}">${role}</div>
-          </div>
-          ${isSuper ? '<div class="admin-empty" style="text-align:left; padding:4px 0 6px;">Супердоступ — есть всё по умолчанию</div>' : ''}
-          <div>${togglesHtml}</div>
-          ${grantsHtml ? `<div class="section-label" style="margin-top:10px;">Дополнительные приложения (выдаёт только Супердоступ)</div><div>${grantsHtml}</div>${adminGrantsOk ? '' : '<div class="admin-empty" style="text-align:left;">Не удалось прочитать выданное — обновите вкладку.</div>'}` : (role === 'moderator' ? '<div class="admin-empty" style="text-align:left; padding:6px 0 0;">Модератору приложения «Чаты», «VPN» и «Лаунчер» не выдаются — сначала сделайте его админом.</div>' : '')}
-        </div>
-      `;
+        <div class="adm-tags">${tags.length ? tags.map((t) => `<span class="adm-tag">${escapeHtml(t)}</span>`).join('') : '<span class="adm-tag none">Пока ничего не открыто</span>'}</div>
+        ${detail}
+      </div>`;
     }).join('');
 
-    listEl.querySelectorAll('.admins-grant-toggle').forEach((row) => {
+    const staffMap = new Map(staff);
+    const uOf = (uid) => staffMap.get(uid) || {};
+    const rerender = () => renderAdminsTable(lastStaffRows);
+    listEl.querySelectorAll('[data-toggle]').forEach((h) => {
+      const go = () => { adminsUI.open = adminsUI.open === h.dataset.toggle ? null : h.dataset.toggle; rerender(); };
+      h.addEventListener('click', go);
+      h.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    });
+    listEl.querySelectorAll('.adm-t[data-grant]').forEach((row) => {
       row.addEventListener('click', () => {
-        const uid = row.dataset.uid;
-        const app = row.dataset.grant;
-        const want = !row.classList.contains('on');
-        const u = (staff.find(([k]) => k === uid) || [])[1] || {};
+        const uid = row.dataset.uid, app = row.dataset.grant, want = !row.classList.contains('on'), u = uOf(uid);
         row.style.opacity = '0.5';
         grantsWorker({ action: 'set', userId: uid, app, value: want }).then(() => {
           adminGrants[uid] = { ...(adminGrants[uid] || {}), [app]: want || undefined };
           logAction('app_grant', uid, u.firstName || 'Без имени', u.playerId || uid, (want ? 'Выдано приложение: ' : 'Забрано приложение: ') + app);
-          renderAdminsTable(staff);
+          rerender();
         }).catch((err) => { row.style.opacity = ''; alert('Не удалось изменить: ' + (err.message || err)); });
       });
     });
-    listEl.querySelectorAll('.admins-perm-toggle').forEach((row) => {
+    listEl.querySelectorAll('.adm-t[data-perm]').forEach((row) => {
       row.addEventListener('click', () => {
-        const uid = row.dataset.uid;
-        const permId = row.dataset.perm;
-        const wasOn = row.classList.contains('on');
-        const u = (staff.find(([k]) => k === uid) || [])[1] || {};
-        const targetName = u.firstName || 'Без имени';
-        const targetPlayerId = u.playerId || uid;
-        setAdminPermission(uid, permId, !wasOn, targetName, targetPlayerId).catch((err) => {
-          console.error(err);
-          alert('Не удалось изменить право: ' + (err.message || err));
-        });
-        // визуальный итог придёт сам — таблица живая (db.ref('users').on('value'))
-        // и перерисуется, как только запись в базу применится
+        const uid = row.dataset.uid, u = uOf(uid);
+        row.style.opacity = '0.5';
+        setAdminPermission(uid, row.dataset.perm, !row.classList.contains('on'), u.firstName || 'Без имени', u.playerId || uid)
+          .catch((err) => { row.style.opacity = ''; console.error(err); alert('Не удалось изменить право: ' + (err.message || err)); });
+        // результат придёт сам: список живой (db.ref('users').on('value')) и перерисуется
+      });
+    });
+    listEl.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const uid = btn.dataset.uid, u = uOf(uid), pr = ADM_PRESETS[Number(btn.dataset.preset)];
+        if (!pr || !canManageRoles() || (u.role !== 'admin' && u.role !== 'moderator')) return;
+        if (!confirm('Применить набор «' + pr.label + '» к игроку ' + (u.firstName || 'Без имени') + '? Прежние настройки этих пунктов заменятся.')) return;
+        btn.disabled = true;
+        try {
+          for (const [id, v] of Object.entries(pr.perms)) {
+            const cur = resolvePermissions(u)[id];
+            if (!!cur !== v) await setAdminPermission(uid, id, v, u.firstName || 'Без имени', u.playerId || uid);
+          }
+          if (u.role === 'admin') {
+            for (const [app, v] of Object.entries(pr.grants)) {
+              if (!!(adminGrants[uid] || {})[app] !== v) {
+                await grantsWorker({ action: 'set', userId: uid, app, value: v });
+                adminGrants[uid] = { ...(adminGrants[uid] || {}), [app]: v || undefined };
+              }
+            }
+          }
+          logAction('admin_permission_changed', uid, u.firstName || 'Без имени', u.playerId || uid, 'Набор: ' + pr.label);
+        } catch (err) { console.error(err); alert('Не получилось применить набор: ' + (err.message || err)); }
+        rerender();
+      });
+    });
+    listEl.querySelectorAll('.adm-demote').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const uid = btn.dataset.uid, u = uOf(uid);
+        if (!canManageRoles() || u.role === 'superadmin') return;
+        if (uid === myTelegramId) { alert('Свою роль здесь забрать нельзя.'); return; }
+        if (!confirm('Забрать у игрока ' + (u.firstName || 'Без имени') + ' роль «' + (ROLE_LABELS[u.role] || u.role) + '»? Он останется обычным игроком.')) return;
+        db.ref('users/' + uid + '/role').set('user').then(() => {
+          logAction('role_changed', uid, u.firstName || 'Без имени', u.playerId || uid, (ROLE_LABELS[u.role] || u.role) + ' → ' + ROLE_LABELS.user);
+          adminsUI.open = null;
+        }).catch((err) => alert('Не удалось: ' + (err.message || err)));
       });
     });
   }
+
+  // «Добавить админа»: найти по PLR-… или Telegram ID, показать, кто это, и назначить. Роль admin выдаёт Worker (как и раньше).
+  (function initAdminsAdd() {
+    const qEl = document.getElementById('adm-add-q'), findBtn = document.getElementById('adm-add-find'), out = document.getElementById('adm-add-result');
+    const search = document.getElementById('adm-search'), filt = document.getElementById('adm-filter');
+    if (!qEl || !findBtn) return;
+    search.addEventListener('input', () => { adminsUI.q = search.value; if (lastStaffRows.length || document.getElementById('admins-table-list')) renderAdminsTable(lastStaffRows); });
+    filt.addEventListener('click', (e) => { const c = e.target.closest('.adm-chip'); if (!c) return; adminsUI.f = c.dataset.f; renderAdminsTable(lastStaffRows); });
+    const find = async () => {
+      if (!canManageRoles()) return;
+      out.innerHTML = '';
+      const note = (t) => { out.innerHTML = '<div class="admin-empty" style="text-align:left; padding:10px 0 0;"></div>'; out.firstChild.textContent = t; };
+      findBtn.disabled = true;
+      try {
+        const uid = await vcResolveUser(qEl.value);
+        const [nm, pid, role] = await Promise.all(['firstName', 'playerId', 'role'].map((k) => db.ref('users/' + uid + '/' + k).once('value').then((s) => s.val())));
+        const name = nm || 'Без имени';
+        const box = document.createElement('div'); box.className = 'adm-found';
+        const who = document.createElement('div'); who.className = 'who';
+        const b = document.createElement('b'); b.textContent = name;
+        const sm = document.createElement('small'); sm.textContent = (pid || uid) + ' · сейчас: ' + (ROLE_LABELS[role] || 'Без доступа');
+        who.append(b, sm); box.append(who);
+        if (role === 'admin' || role === 'superadmin' || role === 'moderator') {
+          const t = document.createElement('small'); t.textContent = 'Уже в списке ниже'; box.append(t);
+        } else {
+          const btn = document.createElement('button'); btn.className = 'btn btn-gold'; btn.textContent = 'Сделать админом';
+          btn.addEventListener('click', async () => {
+            if (!confirm('Сделать игрока ' + name + ' админом? Сначала у него не будет никаких прав — их выберешь ниже.')) return;
+            btn.disabled = true;
+            try {
+              const identity = panelIdentityPayload();
+              if (!identity) throw new Error('не удалось определить личность — перезайди в панель');
+              const res = await fetch(ROLE_GATEWAY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...identity, targetUserId: uid, newRole: 'admin' }) });
+              if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'HTTP ' + res.status);
+              const ex = (await db.ref('users/' + uid).once('value')).val() || {};
+              if (!ex.permissions) await db.ref('users/' + uid + '/permissions').set({ ...ALL_PERMISSIONS_OFF, app_troll: false, app_videochat: false });
+              logAction('role_changed', uid, name, pid || uid, (ROLE_LABELS[role] || 'Без доступа') + ' → ' + ROLE_LABELS.admin);
+              adminsUI.open = uid; adminsUI.f = 'all'; adminsUI.q = ''; search.value = '';
+              out.innerHTML = ''; qEl.value = '';
+              note('Готово: ' + name + ' теперь админ. Выбери ему права в списке ниже.');
+            } catch (err) { btn.disabled = false; alert('Не удалось: ' + (err.message || err)); }
+          });
+          box.append(btn);
+        }
+        out.append(box);
+      } catch (err) { note(err.message || String(err)); }
+      findBtn.disabled = false;
+    };
+    findBtn.addEventListener('click', find);
+    qEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') find(); });
+  })();
 
   // ===== ВидеоЧат (v5.26): сообщества — комнаты Telegram-чатов =====
   // Приложение videochat (отдельный репозиторий) даёт каждому подключённому Telegram-чату свою комнату.

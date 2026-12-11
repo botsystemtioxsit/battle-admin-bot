@@ -1,7 +1,7 @@
 // Вход аккаунта для «Облака»: проверка токена GitHub (настоящая RSA-подпись), шифрование ключом задачи,
 // состояния входа, запечатывание сессии. Запуск: node cloudflare-worker/role-gateway/test/ca-login.test.mjs
 import nodeCrypto from 'node:crypto';
-import { createCaLogin, OIDC_ISSUER, OIDC_AUDIENCE } from '../src/ca-login.mjs';
+import { createCaLogin, cleanChats, OIDC_ISSUER, OIDC_AUDIENCE } from '../src/ca-login.mjs';
 
 let passed = 0, failed = 0;
 const t = (name, cond) => { if (cond) passed++; else { failed++; console.log('FAIL:', name); } };
@@ -111,6 +111,20 @@ t('сессия запечатана, открытой нет', rec.sealed.start
 t('номер замаскирован', /•/.test(rec.phone) && !rec.phone.includes('9990001'));
 t('вход помечен done', (await api.panel({ action: 'status', req })).body.state === 'done');
 
+// --- список чатов аккаунта ---
+t('чаты: аккаунта нет — 404', (await api.panel({ action: 'chats-request', name: 'nope' })).status === 404);
+let cr = await api.panel({ action: 'chats-request', name: 'acc1' });
+t('чаты: заявка принята', cr.status === 200 && cr.body.pending === true && cr.body.list.length === 0);
+t('чаты: частые заявки не плодятся', (await api.panel({ action: 'chats-request', name: 'acc1' })).body.reqAt === cr.body.reqAt);
+t('облако видит заявку', (await api.cloudRunner({ op: 'chat-requests' })).body.names.join() === 'acc1');
+t('результат: мусор чистится', (await api.cloudRunner({ op: 'chats-result', name: 'acc1', list: [{ id: '-1001234567890', title: 'Чат\n<b>1</b>', kind: 'channel', admin: 1, call: 0 }, { id: '../x', title: 'bad' }, { id: '123', title: 'short' }, null] })).status === 200);
+const cg = await api.panel({ action: 'chats-get', name: 'acc1' });
+t('чаты: панель видит список, заявка закрыта', cg.body.list.length === 1 && cg.body.list[0].kind === 'channel' && cg.body.list[0].admin === true && cg.body.list[0].call === false && cg.body.pending === false && cg.body.list[0].title === 'Чат <b>1</b>', cg);
+t('облако: заявок больше нет', (await api.cloudRunner({ op: 'chat-requests' })).body.names.length === 0);
+t('результат с ошибкой виден панели', (await api.cloudRunner({ op: 'chats-result', name: 'acc1', err: 'аккаунт разлогинен' })).status === 200 && (await api.panel({ action: 'chats-get', name: 'acc1' })).body.err === 'аккаунт разлогинен');
+t('результат для чужого аккаунта отклонён', (await api.cloudRunner({ op: 'chats-result', name: 'zzz', list: [] })).status === 404);
+t('cleanChats: не больше 300', cleanChats(Array.from({ length: 400 }, (_, i) => ({ id: String(-1000000000 - i), title: 't' }))).length === 300);
+
 // --- список, облако, удаление ---
 const lst = await api.panel({ action: 'accounts' });
 t('список без секретов', lst.body.accounts.length === 1 && lst.body.accounts[0].name === 'acc1' && !JSON.stringify(lst.body).includes('sealed') && !JSON.stringify(lst.body).includes(SESSION));
@@ -123,7 +137,7 @@ t('облако: неизвестная операция', (await api.cloudRunne
 store.chatAdmin._global.caAccounts.broken = { sealed: 'sealed:!!!' };
 t('битая запись пропускается', (await api.cloudRunner({ op: 'accounts' })).body.accounts.length === 1);
 t('имя с мусором в базе пропускается', (store.chatAdmin._global.caAccounts['a/b'] = { sealed: 'x' }, (await api.panel({ action: 'accounts' })).body.accounts.every((a) => /^[\w-]+$/.test(a.name))));
-t('удаление', (await api.panel({ action: 'remove', name: 'acc1' })).status === 200 && !store.chatAdmin._global.caAccounts.acc1);
+t('удаление', (await api.panel({ action: 'remove', name: 'acc1' })).status === 200 && !store.chatAdmin._global.caAccounts.acc1 && !store.chatAdmin._global.caChats?.acc1 && !store.chatAdmin._global.caChatReq?.acc1);
 t('неизвестное действие', (await api.panel({ action: 'zzz' })).status === 400);
 t('плохой номер входа', (await api.panel({ action: 'status', req: '../x' })).status === 400);
 t('несуществующий вход', (await api.panel({ action: 'status', req: 'f'.repeat(32) })).status === 404);

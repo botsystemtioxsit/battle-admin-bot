@@ -121,8 +121,12 @@ t('статус виден панели', cs.accounts === 2 && cs.scripts === 1 
 t('запуск облака', (await api.panel({ action: 'cloud-run' })).status === 200 && cloudRuns === 1);
 t('частый запуск отклонён', (await api.panel({ action: 'cloud-run' })).status === 429 && cloudRuns === 1);
 store.chatAdmin._global.caRunAt = 0; cloudFail = true;
+const soft = await api.panel({ action: 'cloud-run' });
+t('нет права на GitHub, но облако живо — мягкий перезапуск', soft.status === 200 && soft.body.soft === true && store.chatAdmin._global.caRestartAt > 0, soft);
+t('облако видит метку перезапуска', (await api.cloudRunner({ op: 'chat-requests' })).body.restartAt === store.chatAdmin._global.caRestartAt);
+store.chatAdmin._global.caRunAt = 0; store.chatAdmin._global.caStatus.at = Date.now() - 20 * 60000;
 const cf = await api.panel({ action: 'cloud-run' });
-t('сбой запуска — понятная причина', cf.status === 502 && /нет прав/.test(cf.body.error));
+t('нет права и облако молчит — понятная причина', cf.status === 502 && /нет прав/.test(cf.body.error));
 cloudFail = false;
 
 // --- список чатов аккаунта ---

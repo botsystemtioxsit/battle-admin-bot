@@ -148,9 +148,13 @@ export function createCaLogin(deps) {
     if (action === 'cloud-run') {
       const last = Number(await deps.dbRead('chatAdmin/_global/caRunAt')) || 0;
       if (now() - last < 60000) return bad('Запуск уже просили меньше минуты назад. Подождите.', 429);
-      try { await deps.dispatchCloud(); } catch (e) { return bad('Не удалось запустить облако на GitHub: ' + clean((e && e.message) || e, 160), 502); }
       await deps.dbWrite('chatAdmin/_global/caRunAt', now());
-      return ok();
+      await deps.dbWrite('chatAdmin/_global/caRestartAt', now());       // мягкий перезапуск: работающее облако само увидит метку за ~20 секунд
+      try { await deps.dispatchCloud(); return ok({ soft: false }); } catch (e) {
+        const st = await deps.dbRead('chatAdmin/_global/caStatus');
+        if (st && now() - Number(st.at || 0) < 3 * 60000) return ok({ soft: true });     // облако живо — перезапустится само, права на GitHub не нужны
+        return bad('Не удалось запустить облако на GitHub: ' + clean((e && e.message) || e, 160), 502);
+      }
     }
     if (action === 'scripts-get') {
       const r = await deps.dbRead('chatAdmin/_global/caScripts');
@@ -257,7 +261,7 @@ export function createCaLogin(deps) {
         if ((Number(at) || 0) > (Number(res && res.at) || 0)) names.push(n);
         if (names.length >= 5) break;
       }
-      return ok({ names });
+      return ok({ names, restartAt: Number(await deps.dbRead('chatAdmin/_global/caRestartAt')) || 0 });
     }
     if (op === 'chats-result') {
       const name = String(body.name || '');

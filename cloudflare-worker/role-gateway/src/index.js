@@ -2071,6 +2071,45 @@ export default {
       }
     }
 
+    // Облако Chat Accounts (репозиторий launcher): настройки скриптов лежат здесь, а не в секрете GitHub, поэтому их
+    // меняют из программы без новой вставки секрета. Доступ — по длинному случайному номеру (он есть только в секрете
+    // облака и в программе): GET ?id=… отдаёт, POST {id, data} кладёт. Узел закрытый (chatAdmin/_global), пишет Worker.
+    if (url.pathname === '/ca-cloud' && (request.method === 'GET' || request.method === 'POST')) {
+      let id = '';
+      let data;
+      if (request.method === 'GET') id = String(url.searchParams.get('id') || '');
+      else {
+        let body;
+        try { body = await request.json(); } catch { return jsonResponse({ error: 'битый JSON' }, 400); }
+        id = String((body && body.id) || '');
+        data = body && body.data;
+      }
+      if (!/^[0-9a-f]{32}$/.test(id)) return jsonResponse({ error: 'неверный номер' }, 400);
+      const cpath = `/chatAdmin/_global/caCloud/${id}.json`;
+      try {
+        if (request.method === 'GET') {
+          const r = await dbReadAdmin(env, cpath);
+          const cur = r.ok ? await r.json() : null;
+          if (!cur || typeof cur.data !== 'string') return jsonResponse({ ok: true, data: null });
+          return jsonResponse({ ok: true, data: cur.data, at: Number(cur.at) || 0 });
+        }
+        if (typeof data !== 'string' || data.length > 300000) return jsonResponse({ error: 'данные неверные или слишком большие' }, 400);
+        try { JSON.parse(data); } catch { return jsonResponse({ error: 'данные — не JSON' }, 400); }
+        const ex = await dbReadAdmin(env, cpath);
+        const existed = ex.ok && (await ex.json()) != null;
+        if (!existed) {                                   // новых записей не больше 50 — чтобы базу нельзя было забить мусором
+          const lr = await dbReadAdmin(env, '/chatAdmin/_global/caCloud.json', true);
+          const keys = lr.ok ? Object.keys((await lr.json()) || {}) : [];
+          if (keys.length >= 50) return jsonResponse({ error: 'слишком много облачных записей' }, 429);
+        }
+        const w = await dbWrite(env, cpath, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ at: Date.now(), data }) });
+        if (!w.ok) return jsonResponse({ error: 'база не приняла запись (' + w.status + ')' }, 502);
+        return jsonResponse({ ok: true });
+      } catch (err) {
+        return jsonResponse({ error: 'Не вышло: ' + String((err && err.message) || err).slice(0, 120) }, 502);
+      }
+    }
+
     // Что человеку доступно в панели сверх обычного (приложения, выданные Супердоступом, и свои чаты). Читает только про себя.
     if (url.pathname === '/my-access' && request.method === 'POST') {
       let body;

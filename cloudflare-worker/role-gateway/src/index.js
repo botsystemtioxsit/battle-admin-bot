@@ -2202,7 +2202,7 @@ export default {
             const w = await dbWrite(env, '/.json', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(upd) });
             if (!w.ok) return jsonResponse({ error: 'база не приняла запись (' + w.status + ')' }, 502);
           }
-          const rr = await dbReadAdmin(env, '/videochatKeeper');
+          const rr = await dbReadAdmin(env, '/videochatKeeper.json');
           const cur = rr.ok ? ((await rr.json()) || {}) : {};
           return jsonResponse({ ok: true, enabled: cur.enabled !== false, chats: Object.keys(cur.chats || {}).filter((k) => /^-100\d{5,14}$/.test(k)) });
         }

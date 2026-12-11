@@ -37,6 +37,7 @@ globalThis.fetch = async (input, init = {}) => {
   if (url.href.startsWith('https://oauth2.googleapis.com/token')) return new Response(JSON.stringify({ access_token: 'tok', expires_in: 3600 }));
   if (url.origin === DB_HOST) {
     const authed = url.searchParams.get('access_token') === 'tok';
+    if (method === 'GET' && !/\.json$/.test(url.pathname)) return new Response('<!doctype html><html></html>', { status: 200, headers: { 'Content-Type': 'text/html' } });   // как настоящий Firebase: без .json отдаёт страницу, а не данные
     const path = decodeURIComponent(url.pathname).replace(/\.json$/, '').replace(/^\//, '');
     if (method === 'GET') return new Response(JSON.stringify(dbGet(path) ?? null));
     if (!authed) return new Response('{"error":"Permission denied"}', { status: 401 });

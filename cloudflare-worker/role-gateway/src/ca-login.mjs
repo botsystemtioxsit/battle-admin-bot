@@ -143,7 +143,8 @@ export function createCaLogin(deps) {
       const r = await deps.dbRead('chatAdmin/_global/caStatus');
       if (!r || typeof r !== 'object') return ok({ status: null });
       return ok({ status: { at: Number(r.at) || 0, mode: clean(r.mode, 12), accounts: Number(r.accounts) || 0, scripts: Number(r.scripts) || 0, joined: Number(r.joined) || 0,
-        running: !!r.running, lines: (Array.isArray(r.lines) ? r.lines : []).slice(-10).map((l) => clean(l, 200)) } });
+        running: !!r.running, lines: (Array.isArray(r.lines) ? r.lines : []).slice(-10).map((l) => clean(l, 500)),
+        who: (Array.isArray(r.who) ? r.who : []).slice(0, 5).map((l) => clean(l, 200)) } });
     }
     if (action === 'cloud-run') {
       const last = Number(await deps.dbRead('chatAdmin/_global/caRunAt')) || 0;
@@ -248,8 +249,9 @@ export function createCaLogin(deps) {
     }
     if (op === 'status') {
       const n = (v) => Math.max(0, Math.min(1000, Math.floor(Number(v) || 0)));
-      const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-10).map((l) => clean(l, 200)).filter(Boolean);
-      await deps.dbWrite('chatAdmin/_global/caStatus', { at: now(), mode: clean(body.mode, 12), accounts: n(body.accounts), scripts: n(body.scripts), joined: n(body.joined), running: !!body.running, lines });
+      const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-10).map((l) => clean(l, 500)).filter(Boolean);
+      const who = (Array.isArray(body.who) ? body.who : []).slice(0, 5).map((l) => clean(l, 200)).filter(Boolean);
+      await deps.dbWrite('chatAdmin/_global/caStatus', { at: now(), mode: clean(body.mode, 12), accounts: n(body.accounts), scripts: n(body.scripts), joined: n(body.joined), running: !!body.running, lines, who });
       return ok();
     }
     if (op === 'chat-requests') {

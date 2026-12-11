@@ -115,9 +115,9 @@ t('вход помечен done', (await api.panel({ action: 'status', req })).b
 
 // --- состояние облака и кнопка запуска ---
 t('статус: пока пусто', (await api.panel({ action: 'cloud-status' })).body.status === null);
-t('статус от облака принят и очищен', (await api.cloudRunner({ op: 'status', mode: 'worker<b>', accounts: 2, scripts: 1, joined: 3, running: true, lines: ['зашёл в видеочат #\n<b>x</b>', '', 'ещё'] })).status === 200);
+t('статус от облака принят и очищен', (await api.cloudRunner({ op: 'status', mode: 'worker<b>', accounts: 2, scripts: 1, joined: 3, running: true, lines: ['зашёл в видеочат #\n<b>x</b>', '', 'ещё', 'д'.repeat(450)], who: ['«Имя» @nick id 123', 'x'.repeat(300)] })).status === 200);
 const cs = (await api.panel({ action: 'cloud-status' })).body.status;
-t('статус виден панели', cs.accounts === 2 && cs.scripts === 1 && cs.joined === 3 && cs.running === true && cs.lines.length === 2 && cs.lines[0] === 'зашёл в видеочат # <b>x</b>' && cs.mode === 'worker<b>' && cs.at > 0, cs);
+t('статус виден панели', cs.accounts === 2 && cs.scripts === 1 && cs.joined === 3 && cs.running === true && cs.lines.length === 3 && cs.lines[2].length === 450 && cs.who.length === 2 && cs.who[0] === '«Имя» @nick id 123' && cs.who[1].length === 200 && cs.lines[0] === 'зашёл в видеочат # <b>x</b>' && cs.mode === 'worker<b>' && cs.at > 0, cs);
 t('запуск облака', (await api.panel({ action: 'cloud-run' })).status === 200 && cloudRuns === 1);
 t('частый запуск отклонён', (await api.panel({ action: 'cloud-run' })).status === 429 && cloudRuns === 1);
 store.chatAdmin._global.caRunAt = 0; cloudFail = true;

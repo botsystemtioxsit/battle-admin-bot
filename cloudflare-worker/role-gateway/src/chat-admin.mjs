@@ -680,6 +680,19 @@ export function createChatAdmin(deps) {
   }
 
   // ----- вход и выход людей (обновление chat_member) -----
+  // Владельца проекта (OWNER_IDS) кто-то заглушил в чате (ограничил право писать) — сразу возвращаем права чата.
+  async function unmuteOwner(update, chat) {
+    const nw = update.chat_member && update.chat_member.new_chat_member;
+    if (!nw || nw.status !== 'restricted' || !nw.user || !owners.has(String(nw.user.id))) return false;
+    if (nw.can_send_messages !== false || chat.type === 'channel') return false;     // ограничено что-то другое, а писать можно
+    const c = await deps.tg('getChat', { chat_id: chat.id });
+    const perms = c && c.ok && c.result && c.result.permissions ? { ...ALL_TRUE, ...c.result.permissions } : ALL_TRUE;
+    const r = await deps.tg('restrictChatMember', { chat_id: chat.id, user_id: Number(nw.user.id), permissions: perms, use_independent_chat_permissions: false });
+    if (!r.ok) return false;
+    await logMod(chatKeyOf(chat.id), { id: '', name: 'бот' }, 'unmute', { id: String(nw.user.id), name: displayName(nw.user) }, 'владельца проекта заглушили — мут снят автоматически').catch(() => {});
+    return true;
+  }
+
   async function onChatMember(update) {
     const chat = update.chat_member && update.chat_member.chat;
     const chatKey = chat ? chatKeyOf(chat.id) : null;
@@ -688,6 +701,7 @@ export function createChatAdmin(deps) {
     if (!meta || !meta.enabled) return;
     await trackAdminChange(update, chatKey, meta).catch(() => {});
     if (isPaused(meta)) return;
+    if (await unmuteOwner(update, chat).catch(() => false)) return;     // владельца проекта не оставляем заглушённым
     const ev = describeChatMember(update);
     if (!ev || !userKeyOf(ev.user.id)) return;
     if (ev.user.is_bot && (ev.kind !== 'join' || String(ev.user.id) === String(deps.botId))) return;

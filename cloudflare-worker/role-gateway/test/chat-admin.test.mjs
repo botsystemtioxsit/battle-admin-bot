@@ -124,6 +124,23 @@ t('запись входа: счётчики дня, способ, ссылки,
   t('выключение: статистика остаётся', r === true && e.db.root.chatAdmin[KEY].meta.enabled === false && e.sent().at(-1).includes('выключены'));
 }
 
+// ---------- владельца проекта заглушили в Telegram — бот сразу снимает мут ----------
+{
+  const e = await enabled({});
+  const mutedUser = (id) => ({ chat_member: { ...cm().chat_member, from: { id: 5, first_name: 'Админ' }, old_chat_member: { status: 'member', user: { id: Number(id), first_name: 'Хозяин' } },
+    new_chat_member: { status: 'restricted', is_member: true, can_send_messages: false, until_date: 0, user: { id: Number(id), first_name: 'Хозяин' } } } });
+  const before = e.calls.filter((c) => c.method === 'restrictChatMember').length;
+  await e.ca.onChatMember(mutedUser(OWNER));
+  const rs = e.calls.filter((c) => c.method === 'restrictChatMember');
+  t('владельца проекта заглушили — бот возвращает права', rs.length === before + 1 && String(rs.at(-1).payload.user_id) === OWNER && rs.at(-1).payload.permissions.can_send_messages === true, rs.at(-1));
+  t('владельца проекта заглушили — запись в журнале модерации', Object.values(e.db.root.chatAdmin[KEY].events['2026-11-11'] || {}).some((x) => x.action === 'unmute' && String(x.target && x.target.id) === OWNER));
+  await e.ca.onChatMember(mutedUser(VICTIM));
+  t('обычного человека бот сам не размучивает', e.calls.filter((c) => c.method === 'restrictChatMember').length === before + 1);
+  const keepWrite = { ...mutedUser(OWNER) }; keepWrite.chat_member.new_chat_member = { ...keepWrite.chat_member.new_chat_member, can_send_messages: true, can_send_photos: false };
+  await e.ca.onChatMember(keepWrite);
+  t('ограничено другое (писать можно) — не трогаем', e.calls.filter((c) => c.method === 'restrictChatMember').length === before + 1);
+}
+
 // ---------- имя и @ник запоминаются при любом событии (поиск по участникам) ----------
 {
   const e = await enabled({});

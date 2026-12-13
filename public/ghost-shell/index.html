@@ -211,7 +211,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--body)}
 <div id="more" class="guide" hidden>
     <h1>Более подробная инструкция по использованию</h1>
     <p class="lead">Здесь разобрано, как подключить <b>свой служебный аккаунт Telegram</b>, который сидит в видеочате вашего чата, включает запись и выкладывает её, куда скажете. Бот в чате (Core) и панель (Terminal) работают без этого и описаны на вкладке «Инструкция». Экраны на странице демонстрационные, имена и цифры придуманы.</p>
-    <div class="toc"><a href="#d1">Что это</a><a href="#d2">Что понадобится</a><a href="#d3">Ключи Telegram</a><a href="#d4">Программа</a><a href="#d5">Добавить аккаунт</a><a href="#d6">Права в чате</a><a href="#d7">Скрипт</a><a href="#d8">Запуск</a><a href="#d9">Команды в видеочате</a><a href="#d10">Ограничения</a><a href="#d11">Если не работает</a></div>
+    <div class="toc"><a href="#d1">Что это</a><a href="#d2">Что понадобится</a><a href="#d3">Ключи Telegram</a><a href="#d4">Программа</a><a href="#d5">Добавить аккаунт</a><a href="#d6">Права в чате</a><a href="#d7">Скрипт</a><a href="#d8">Запуск</a><a href="#d9">Команды в видеочате</a><a href="#d12">Без компьютера</a><a href="#d10">Ограничения</a><a href="#d11">Если не работает</a></div>
 
     <div class="step" id="d1"><div><span class="n">ШАГ 0</span><h2>Что это за служебный аккаунт</h2>
       <p>Это <b>отдельный аккаунт Telegram</b>, которым управляет программа <b>Chat Accounts</b> на вашем компьютере. Бот Telegram сам заходить в видеочат и записывать его не умеет, а обычный аккаунт умеет. Поэтому запись ведёт аккаунт.</p>
@@ -286,8 +286,19 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--body)}
       <p>Срок можно писать так: <code>30</code> (минут), <code>2 часа</code>, <code>полчаса</code>, <code>1д</code>, <code>сутки</code>. Мут остаётся после перезапуска видеочата. Список с номерами действует 15 минут, дальше напишите <code>/who</code> заново. Команды принимаются только от администраторов видеочата.</p></div>
       <div class="shot" role="img" aria-label="Демонстрационный экран: сообщения видеочата"><div class="cap"><span>Сообщения видеочата</span><i>пример</i></div><div class="scr"><div class="msg me">/who</div><div class="msg"><b>👥 В видеочате 3:</b> 1 Вася · 2 Петя · 3 Маша</div><div class="msg me">/mute 3 2 часа</div><div class="msg">🔇 Маша: микрофон отключён на 2 ч.</div></div></div></div>
 
+    <div class="step" id="d12"><div><span class="n">ЕСЛИ НУЖНО БЕЗ КОМПЬЮТЕРА</span><h2>Запуск на своём GitHub</h2>
+      <p>Чтобы аккаунт сидел в видеочате, пока ваш компьютер выключен, запуск можно перенести на <b>ваш собственный GitHub</b>. Вход в Telegram лежит секретом в вашей копии репозитория, наши серверы его не получают. Cloudflare для этого не подходит: там нельзя держать аккаунт в видеочате.</p>
+      <ol><li>Создайте аккаунт на <b>github.com</b>, если его нет.</li>
+      <li>Откройте <a href="https://github.com/botsystemtioxsit/launcher/fork">страницу копирования</a> и создайте свою копию репозитория <code>launcher</code>. Оставьте её открытой: у закрытых бесплатных минут мало.</li>
+      <li>В копии откройте вкладку Actions и включите запуск рабочих процессов.</li>
+      <li>В Chat Accounts: «Запуск» → «☁ Работать без компьютера…» → отметьте «Свой GitHub», впишите свой логин GitHub → «Скопировать пакет для облака». Для облака добавьте аккаунт отдельным входом под другим названием.</li>
+      <li>В копии: Settings → Secrets and variables → Actions → New repository secret. Имя <code>CA_BUNDLE</code>, значение — пакет из буфера.</li>
+      <li>В копии: Actions → «Chat Accounts в облаке» → Run workflow. Дальше запуск продолжается сам, каждые 20 минут проверяется.</li></ol>
+      <div class="tip">Изменили скрипт или добавили аккаунт? Снова нажмите «Скопировать пакет для облака» и замените секрет. В панели Terminal есть вкладка «Свой сервер»: по вашему логину она собирает ссылки и показывает, работает ли ваше облако.</div></div>
+      <div class="shot" role="img" aria-label="Демонстрационный экран: секрет на GitHub"><div class="cap"><span>GitHub → Settings → Secrets</span><i>пример</i></div><div class="scr"><div class="lg">Name &nbsp;<span class="g">CA_BUNDLE</span><br>Secret <span class="w2">••••••••••••••••••••••••</span><br><span class="g">[Add secret]</span><br><br>Actions → <span class="g">Chat Accounts в облаке</span> → Run workflow</div></div></div></div>
+
     <div class="step" id="d10"><div><span class="n">ВАЖНО</span><h2>Что нужно знать заранее</h2>
-      <ul><li><b>Работает, пока компьютер включён</b> и программа открыта. Режима «без компьютера» для всех нет: облачный запуск сейчас настроен только для владельца проекта.</li>
+      <ul><li><b>Работает, пока компьютер включён</b> и программа открыта. Хотите без компьютера: запустите на своём GitHub (шаг выше).</li>
       <li><b>Риск для аккаунта.</b> Telegram не любит автоматизацию аккаунтов. Не используйте основной аккаунт, не добавляйте скрипты, которые пишут много сообщений подряд.</li>
       <li><b>Telegram сам ограничивает</b>: запись иногда не включается, пока в видеочате никого нет; скорость запросов ограничена. Программа в таких случаях ждёт и пробует снова.</li>
       <li><b>Ваши чаты.</b> Аккаунт работает только в тех чатах, где он состоит и где ему выдали права. Программа никуда не вступает сама.</li></ul></div>
@@ -300,7 +311,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--body)}
       <details><summary>Ошибка про два адреса или «разлогинен»</summary><p>Этот же вход открыт где-то ещё. Закройте остальные копии программы и нигде не держите один аккаунт параллельно. Потом удалите аккаунт в программе и добавьте заново по коду.</p></details>
       <details><summary>Команда /who ничего не отвечает</summary><p>Аккаунт должен быть в видеочате («сидеть молча») и сообщения видеочата должны быть включены. Команды принимаются только от администраторов видеочата. Список с номерами делается заново командой <code>/who</code>.</p></details>
       <details><summary>Telegram просит подождать (FloodWait)</summary><p>Telegram временно ограничил частоту действий. Программа ждёт нужное время и продолжает сама. Если такое случается часто, уменьшите число скриптов и чатов.</p></details>
-      <details><summary>Можно ли без компьютера</summary><p>Для всех пока нет. Нужна программа на включённом компьютере. Облачный режим работает на отдельном GitHub-аккаунте владельца и настроен только для него.</p></details>
+      <details><summary>Можно ли без компьютера</summary><p>Да, на своём GitHub: делаете копию репозитория, кладёте пакет секретом CA_BUNDLE и запускаете. Подробности в шаге «Запуск на своём GitHub». На Cloudflare запись видеочата работать не может.</p></details>
     </div>
   </div>
   <p class="note">Ghost Shell · создано нейросетью</p>
@@ -310,7 +321,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--body)}
   var home=document.getElementById('home'),guide=document.getElementById('guide'),more=document.getElementById('more'),
       th=document.getElementById('tab-home'),tg=document.getElementById('tab-guide'),tm=document.getElementById('tab-more');
   function show(){
-    var h=location.hash, m=h==='#detailed'||/^#d(?:[1-9]|1[01])$/.test(h), g=!m&&(h==='#instruction'||/^#s[1-8]$/.test(h));
+    var h=location.hash, m=h==='#detailed'||/^#d(?:[1-9]|1[0-2])$/.test(h), g=!m&&(h==='#instruction'||/^#s[1-8]$/.test(h));
     home.hidden=g||m; guide.hidden=!g; more.hidden=!m;
     th.setAttribute('aria-current',(g||m)?'false':'page'); tg.setAttribute('aria-current',g?'page':'false'); tm.setAttribute('aria-current',m?'page':'false');
   }

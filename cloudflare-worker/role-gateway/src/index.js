@@ -1132,7 +1132,7 @@ const BOT_COMMANDS_GROUP_ADMIN = [
   { command: 'ban', description: 'Заблокировать (ответом на сообщение)' },
   { command: 'unban', description: 'Разблокировать' },
   { command: 'kick', description: 'Удалить из чата (может вернуться)' },
-  { command: 'mute', description: 'Запретить писать: /mute 30, 2h, 1d' },
+  { command: 'mute', description: 'Запретить писать: /mute 30, /mute 2 часа, /mute полчаса' },
   { command: 'unmute', description: 'Снова разрешить писать' },
   { command: 'warn', description: 'Предупреждение (3 — мут на сутки)' },
   { command: 'unwarn', description: 'Снять предупреждение' },

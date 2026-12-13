@@ -64,6 +64,24 @@ export function parseDuration(s, defaultMinutes = 60) {
   const sec = n * unit;
   return sec < 60 ? 60 : Math.min(sec, 366 * 86400);
 }
+// Срок словами и числом в начале строки: «30», «2h», «1д», «30 минут», «2 часа», «полчаса», «час», «сутки», «неделя», «1.5 часа» не понимаем.
+// Возвращает { sec, rest } (rest — всё после срока, обычно причина) или null, если строка начинается не со срока.
+// Пусто → по умолчанию. Не меньше минуты, не больше 366 дней.
+const DUR_UNIT = '(минут(?:у|ы|ах)?|мин|м|час(?:а|ов)?|ч|дн(?:я|ей)?|день|сут(?:ки|ок)?|д|нед(?:ели|елю|ель)?|н|minutes?|min|m|hours?|h|days?|d|weeks?|w)';
+export function parseMuteSpec(s, defaultMinutes = 60) {
+  const t = String(s || '').trim();
+  const clamp = (sec) => (sec < 60 ? 60 : Math.min(sec, 366 * 86400));
+  if (!t) return { sec: defaultMinutes * 60, rest: '' };
+  const low = t.toLowerCase();
+  const words = [[/^полтора\s+часа(?![a-zа-яё])/, 5400], [/^пол-?часа(?![a-zа-яё])/, 1800], [/^час(?![a-zа-яё])/, 3600],
+    [/^(?:сутки|день)(?![a-zа-яё])/, 86400], [/^недел[юя](?![a-zа-яё])/, 7 * 86400]];
+  for (const [re, sec] of words) { const m = re.exec(low); if (m) return { sec: clamp(sec), rest: t.slice(m[0].length).trim() }; }
+  const m = new RegExp('^(\\d{1,6})\\s*(?:' + DUR_UNIT + '(?![a-zа-яё]))?', 'i').exec(low);
+  if (!m) return null;
+  const n = Number(m[1]); const u = m[2] || 'м';
+  const mult = /^(ч|час|h|hour)/.test(u) ? 3600 : /^(д|дн|день|сут|d|day)/.test(u) ? 86400 : /^(н|нед|w|week)/.test(u) ? 7 * 86400 : 60;
+  return { sec: clamp(n * mult), rest: t.slice(m[0].length).trim() };
+}
 export function formatDuration(sec) {
   if (sec >= 86400 && sec % 86400 === 0) return sec / 86400 + ' дн.';
   if (sec >= 3600 && sec % 3600 === 0) return sec / 3600 + ' ч.';
@@ -926,7 +944,7 @@ export function createChatAdmin(deps) {
   const HELP = [
     '🤖 Команды администратора чата:',
     '/stats — статистика · /top — активные · /joins — кто и как заходил',
-    '/ban, /unban, /kick, /mute [мин|2h|1d], /unmute — ответом на сообщение (или по числовому id)',
+    '/ban, /unban, /kick, /mute [30 | 2 часа | полчаса | 1д], /unmute — ответом на сообщение (или по числовому id)',
     '/warn, /unwarn — предупреждения · /del — удалить сообщение · /pin, /unpin',
     '/settings, /set, /setwelcome, /setrules — настройки · /rules — правила',
     'Карма: ответьте «+» или «спасибо» — человеку плюс к карме; /karma, /topkarma',
@@ -1146,8 +1164,9 @@ export function createChatAdmin(deps) {
       if (!fromId) return true;
       if (!(await isChatAdmin(chat.id, fromId))) { await tmp('Эта команда — для администраторов чата.'); return true; }
       if (cmd.name === 'pause') {
-        const sec = parseDuration(cmd.args.split(/\s+/)[0], 60);
-        if (sec === null) { await tmp('Укажите срок: /pause 30 (минут), /pause 2h, /pause 1d. Без срока — на час.'); return true; }
+        const spec = parseMuteSpec(cmd.args, 60);
+        if (!spec) { await tmp('Укажите срок: /pause 30 (минут), /pause 2 часа, /pause 1d. Без срока — на час.'); return true; }
+        const sec = spec.sec;
         const capped = Math.min(sec, 7 * 86400);
         await pauseChat(chat, chatKey, now() + capped * 1000);
         await tmp(`Бот на паузе на ${formatDuration(capped)}: не проверяет новичков, не удаляет сообщения, не считает статистику. Вернуть сразу: /resume.`);
@@ -1270,10 +1289,9 @@ export function createChatAdmin(deps) {
     const rest = target ? target.rest : cmd.args;
     let opts = { reason: cleanText(rest, 200) };
     if (cmd.name === 'mute') {
-      const first = String(rest || '').split(/\s+/)[0];
-      const sec = parseDuration(first, 60);
-      if (sec === null) { await tmp('Не понял срок. Примеры: /mute 30, /mute 2h, /mute 1d'); return true; }
-      opts = { seconds: sec, reason: cleanText(/^\d/.test(first) ? String(rest).slice(first.length) : rest, 200) };
+      const spec = parseMuteSpec(rest, 60);
+      if (!spec) { await tmp('Не понял срок. Примеры: /mute 30, /mute 2 часа, /mute полчаса, /mute 1д'); return true; }
+      opts = { seconds: spec.sec, reason: cleanText(spec.rest, 200) };
     }
     if (cmd.name === 'del' || cmd.name === 'pin' || cmd.name === 'unpin') opts.messageId = msg.reply_to_message ? msg.reply_to_message.message_id : null;
     if (!target && !['del', 'pin', 'unpin'].includes(cmd.name)) { await tmp('Ответьте этой командой на сообщение человека (или укажите его числовой id).'); return true; }

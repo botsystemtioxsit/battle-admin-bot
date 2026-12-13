@@ -1,7 +1,7 @@
 // Проверка админ-бота чатов (src/chat-admin.mjs) на подставных Telegram и базе — без сети.
 // Запуск: node cloudflare-worker/role-gateway/test/chat-admin.test.mjs
 import {
-  createChatAdmin, parseCommand, parseDuration, formatDuration, describeChatMember, eventWrites, dayKey, cleanText, explainTgError, isMember, DAY_MS,
+  createChatAdmin, parseCommand, parseDuration, parseMuteSpec, formatDuration, describeChatMember, eventWrites, dayKey, cleanText, explainTgError, isMember, DAY_MS,
 } from '../src/chat-admin.mjs';
 
 let bad = 0;
@@ -68,6 +68,13 @@ t('команда: с именем своего бота и аргументам
 t('команда: чужому боту — null', parseCommand('/ban@other_bot', 'my_bot') === null);
 t('команда: не команда — null', parseCommand('привет /ban', 'my_bot') === null && parseCommand('/', 'my_bot') === null);
 t('срок: по умолчанию, минуты, часы, дни, русские буквы', parseDuration('', 60) === 3600 && parseDuration('30') === 1800 && parseDuration('2h') === 7200 && parseDuration('1d') === 86400 && parseDuration('2ч') === 7200 && parseDuration('3д') === 259200);
+{
+  const P = (x) => { const r = parseMuteSpec(x); return r ? r.sec + '|' + r.rest : null; };
+  t('срок словами: минуты, часы, дни, полчаса, час, сутки', P('30') === '1800|' && P('30 минут') === '1800|' && P('2 часа') === '7200|' && P('2ч') === '7200|' && P('полчаса') === '1800|' && P('час') === '3600|'
+    && P('сутки') === '86400|' && P('1 день') === '86400|' && P('3 дня') === '259200|' && P('неделя') === '604800|' && P('полтора часа') === '5400|' && P('2h') === '7200|' && P('1 hour') === '3600|', [P('30 минут'), P('2 часа'), P('полчаса'), P('час')]);
+  t('срок словами: причина остаётся причиной, «мало» — не минуты', P('30 флуд') === '1800|флуд' && P('2 часа за спам') === '7200|за спам' && P('15 мало') === '900|мало' && P('1ч спам') === '3600|спам');
+  t('срок словами: пусто — час, мусор — null, границы', P('') === '3600|' && P('спам') === null && P('0') === '60|' && P('999999d') === (366 * 86400) + '|');
+}
 t('срок: не меньше минуты, не больше 366 дней, мусор — null', parseDuration('0') === 60 && parseDuration('999999d') === 366 * 86400 && parseDuration('абв') === null);
 t('срок словами', formatDuration(1800) === '30 мин.' && formatDuration(7200) === '2 ч.' && formatDuration(86400) === '1 дн.');
 t('очистка текста: управляющие и RTL-знаки', cleanText('  а‮б\n\n в\u0000 ', 20) === 'а б в');
@@ -187,6 +194,10 @@ async function enabled(extraMeta = {}, envOpts) {
   r = await e.ca.onMessage(msg(ADMIN, '/mute 30 флуд', reply(VICTIM)));
   const mute = e.calls.filter((c) => c.method === 'restrictChatMember').at(-1);
   t('/mute 30: ограничение на 30 минут, все права выключены', mute.payload.until_date === NOW / 1000 + 1800 && mute.payload.permissions.can_send_messages === false && mute.payload.permissions.can_send_photos === false, mute);
+  r = await e.ca.onMessage(msg(ADMIN, '/mute 2 часа за спам', reply(VICTIM)));
+  t('/mute 2 часа: два часа, а не две минуты', e.calls.filter((c) => c.method === 'restrictChatMember').at(-1).payload.until_date === NOW / 1000 + 7200);
+  r = await e.ca.onMessage(msg(ADMIN, '/mute полчаса', reply(VICTIM)));
+  t('/mute полчаса: 30 минут', e.calls.filter((c) => c.method === 'restrictChatMember').at(-1).payload.until_date === NOW / 1000 + 1800);
   r = await e.ca.onMessage(msg(ADMIN, '/mute 2h', reply(VICTIM)));
   t('/mute 2h: 2 часа', e.calls.filter((c) => c.method === 'restrictChatMember').at(-1).payload.until_date === NOW / 1000 + 7200);
   r = await e.ca.onMessage(msg(ADMIN, '/mute', reply(VICTIM)));

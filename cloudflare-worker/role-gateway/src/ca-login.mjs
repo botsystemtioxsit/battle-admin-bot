@@ -245,7 +245,9 @@ export function createCaLogin(deps) {
     const op = String((body && body.op) || '');
     if (op === 'scripts') {
       const r = await deps.dbRead('chatAdmin/_global/caScripts');
-      return ok({ data: r && typeof r.data === 'string' ? r.data : null, at: Number(r && r.at) || 0 });
+      // Владельцы проекта (OWNER_IDS): им в облаке разрешены команды из сообщений видеочата, даже без прав администратора в чате
+      const owners = (typeof deps.ownerIds === 'function' ? deps.ownerIds() : []).map(String).filter((x) => /^\d{5,15}$/.test(x)).slice(0, 10);
+      return ok({ data: r && typeof r.data === 'string' ? r.data : null, at: Number(r && r.at) || 0, owners });
     }
     if (op === 'status') {
       const n = (v) => Math.max(0, Math.min(1000, Math.floor(Number(v) || 0)));

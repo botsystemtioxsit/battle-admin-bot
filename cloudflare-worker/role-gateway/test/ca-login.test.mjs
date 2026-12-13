@@ -28,6 +28,7 @@ const api = createCaLogin({
   dbRead: async (p) => { const v = get(p); return v == null ? null : JSON.parse(JSON.stringify(v)); },
   dbWrite: async (p, v) => set(p, v),
   dbDelete: async (p) => set(p, null),
+  ownerIds: () => ['7881642231', 'мусор', '12', '1000000001'],
   seal: async (s) => 'sealed:' + Buffer.from(s).toString('base64'),
   unseal: async (s) => Buffer.from(s.replace(/^sealed:/, ''), 'base64').toString(),
   dispatch: async (req) => { if (dispatchFail) throw new Error('нет прав'); dispatched.push(req); },
@@ -148,6 +149,7 @@ const lst = await api.panel({ action: 'accounts' });
 t('список без секретов', lst.body.accounts.length === 1 && lst.body.accounts[0].name === 'acc1' && !JSON.stringify(lst.body).includes('sealed') && !JSON.stringify(lst.body).includes(SESSION));
 const cl = await api.cloudRunner({ op: 'accounts' });
 t('облако получает вход целиком', cl.body.accounts.length === 1 && cl.body.accounts[0].session === SESSION && cl.body.accounts[0].apiHash === API_HASH && cl.body.accounts[0].apiId === 1234567);
+t('облако получает номера владельцев проекта (только цифры, 5–15)', (await api.cloudRunner({ op: 'scripts' })).body.owners.join() === '7881642231,1000000001');
 t('скрипты: пока пусто', (await api.panel({ action: 'scripts-get' })).body.data === null && (await api.cloudRunner({ op: 'scripts' })).body.data === null);
 t('скрипты: не JSON и не тот состав отклонены', (await api.panel({ action: 'scripts-set', data: 'не json' })).status === 400 && (await api.panel({ action: 'scripts-set', data: '{"v":2}' })).status === 400 && (await api.panel({ action: 'scripts-set', data: 'x'.repeat(300001) })).status === 400);
 t('скрипты: записаны и читаются облаком', (await api.panel({ action: 'scripts-set', data: JSON.stringify({ v: 1, scripts: [{ name: 'a' }] }) })).status === 200 && JSON.parse((await api.cloudRunner({ op: 'scripts' })).body.data).scripts[0].name === 'a');

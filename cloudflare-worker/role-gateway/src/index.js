@@ -1391,6 +1391,7 @@ function getCaLogin(env) {
     dbDelete: async (p) => { await dbWrite(env, okPath(p), { method: 'DELETE' }); },
     seal: (text) => mailerSeal(env, text),
     unseal: (sealed) => mailerUnseal(env, sealed),
+    ownerIds: () => [...ownerIds(env)],
     dispatch: (req) => ghApi(`/repos/${GITHUB_OWNER}/${DATA_REPO}/actions/workflows/ca-login.yml/dispatches`, env.GITHUB_TOKEN, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: 'main', inputs: { req } }),
     }),

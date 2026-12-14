@@ -143,8 +143,10 @@ export function createCaLogin(deps) {
       const r = await deps.dbRead('chatAdmin/_global/caStatus');
       const offFlag = await deps.dbRead('chatAdmin/_global/caOff');
       const isOff = !!(offFlag && offFlag.off);
-      if (!r || typeof r !== 'object') return ok({ status: null, off: isOff });
-      return ok({ off: isOff, status: { at: Number(r.at) || 0, mode: clean(r.mode, 12), accounts: Number(r.accounts) || 0, scripts: Number(r.scripts) || 0, joined: Number(r.joined) || 0,
+      const smN = await deps.dbRead('chatAdmin/_global/caSimple');
+      if (!r || typeof r !== 'object') return ok({ status: null, off: isOff, simple: !(smN && smN.on === false) });
+      const smS = await deps.dbRead('chatAdmin/_global/caSimple');
+      return ok({ off: isOff, simple: !(smS && smS.on === false), status: { at: Number(r.at) || 0, mode: clean(r.mode, 12), accounts: Number(r.accounts) || 0, scripts: Number(r.scripts) || 0, joined: Number(r.joined) || 0,
         running: !!r.running, lines: (Array.isArray(r.lines) ? r.lines : []).slice(-10).map((l) => clean(l, 500)),
         who: (Array.isArray(r.who) ? r.who : []).slice(0, 5).map((l) => clean(l, 200)) } });
     }
@@ -169,6 +171,12 @@ export function createCaLogin(deps) {
       const rec = { name, about, showVer: body.showVer !== false, avatar, at: now() };
       await deps.dbWrite('chatAdmin/_global/caProfile', rec);
       return ok({ profile: { name, about, showVer: rec.showVer, avatar, at: rec.at } });
+    }
+    if (action === 'simple-set') {
+      // «Простой режим»: только заход в чат, запись и перезапуск раз в N минут (по умолчанию включён)
+      const on = body.on !== false;
+      await deps.dbWrite('chatAdmin/_global/caSimple', { on, at: now() });
+      return ok({ simple: on });
     }
     if (action === 'cloud-off') {
       // «Отключить бота / Включить бота»: метка, которую облако видит само (за ~20 секунд выходит из видеочатов и не запускается)
@@ -281,7 +289,8 @@ export function createCaLogin(deps) {
       const r = await deps.dbRead('chatAdmin/_global/caScripts');
       // Владельцы проекта (OWNER_IDS): им в облаке разрешены команды из сообщений видеочата, даже без прав администратора в чате
       const owners = (typeof deps.ownerIds === 'function' ? deps.ownerIds() : []).map(String).filter((x) => /^\d{5,15}$/.test(x)).slice(0, 10);
-      return ok({ data: r && typeof r.data === 'string' ? r.data : null, at: Number(r && r.at) || 0, owners });
+      const sm = await deps.dbRead('chatAdmin/_global/caSimple');
+      return ok({ data: r && typeof r.data === 'string' ? r.data : null, at: Number(r && r.at) || 0, owners, simple: !(sm && sm.on === false) });
     }
     if (op === 'profile') {
       const r = await deps.dbRead('chatAdmin/_global/caProfile');

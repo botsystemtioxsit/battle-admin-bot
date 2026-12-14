@@ -146,6 +146,11 @@ const onSoft = await api.panel({ action: 'cloud-off', off: false });
 t('включение без права на GitHub не падает (облако стартует по расписанию)', onSoft.status === 200 && onSoft.body.started === false);
 cloudFail = false;
 
+// --- простой режим ---
+t('простой режим по умолчанию включён', (await api.cloudRunner({ op: 'scripts' })).body.simple === true && (await api.panel({ action: 'cloud-status' })).body.simple === true);
+t('простой режим выключен', (await api.panel({ action: 'simple-set', on: false })).body.simple === false && (await api.cloudRunner({ op: 'scripts' })).body.simple === false && (await api.panel({ action: 'cloud-status' })).body.simple === false);
+t('простой режим включён обратно', (await api.panel({ action: 'simple-set', on: true })).body.simple === true && (await api.cloudRunner({ op: 'scripts' })).body.simple === true);
+
 // --- оформление всех аккаунтов ---
 const jpeg = '/9j/' + 'A'.repeat(400);
 t('оформления пока нет', (await api.panel({ action: 'profile-get' })).body.profile === null && (await api.cloudRunner({ op: 'profile' })).body.profile === null);

@@ -146,6 +146,24 @@ const onSoft = await api.panel({ action: 'cloud-off', off: false });
 t('включение без права на GitHub не падает (облако стартует по расписанию)', onSoft.status === 200 && onSoft.body.started === false);
 cloudFail = false;
 
+// --- оформление всех аккаунтов ---
+const jpeg = '/9j/' + 'A'.repeat(400);
+t('оформления пока нет', (await api.panel({ action: 'profile-get' })).body.profile === null && (await api.cloudRunner({ op: 'profile' })).body.profile === null);
+t('пустое название отклонено', (await api.panel({ action: 'profile-set', name: ' ', about: 'x' })).status === 400);
+t('не JPEG отклонён', (await api.panel({ action: 'profile-set', name: 'GS', about: 'x', avatar: 'iVBORw0KGgo' + 'A'.repeat(400) })).status === 400);
+t('слишком большая аватарка отклонена', (await api.panel({ action: 'profile-set', name: 'GS', about: 'x', avatar: '/9j/' + 'A'.repeat(270000) })).status === 400);
+const psA = await api.panel({ action: 'profile-set', name: '  GS.С <b>авто</b>  ', about: 'Служебный аккаунт', avatar: 'data:image/jpeg;base64,' + jpeg });
+t('оформление сохранено', psA.status === 200 && store.chatAdmin._global.caProfile.name === 'GS.С <b>авто</b>' && store.chatAdmin._global.caProfile.avatar === jpeg && store.chatAdmin._global.caProfile.at > 0, psA);
+const pr = (await api.cloudRunner({ op: 'profile' })).body.profile;
+t('облако получает оформление', pr && pr.name === 'GS.С <b>авто</b>' && pr.about === 'Служебный аккаунт' && pr.showVer === true && pr.avatar === jpeg);
+t('облако видит метку времени', (await api.cloudRunner({ op: 'chat-requests' })).body.profileAt === store.chatAdmin._global.caProfile.at);
+const psB = await api.panel({ action: 'profile-set', name: 'Новое', about: '', showVer: false });
+t('аватарка остаётся прежней, если не прислана новая', psB.status === 200 && store.chatAdmin._global.caProfile.avatar === jpeg && store.chatAdmin._global.caProfile.showVer === false);
+await api.panel({ action: 'profile-set', name: 'Новое', about: '', avatar: '' });
+t('аватарку можно убрать', store.chatAdmin._global.caProfile.avatar === '');
+await api.panel({ action: 'profile-set', reset: true });
+t('оформление можно сбросить', (await api.panel({ action: 'profile-get' })).body.profile === null && (await api.cloudRunner({ op: 'chat-requests' })).body.profileAt === 0);
+
 // --- список чатов аккаунта ---
 t('чаты: аккаунта нет — 404', (await api.panel({ action: 'chats-request', name: 'nope' })).status === 404);
 let cr = await api.panel({ action: 'chats-request', name: 'acc1' });

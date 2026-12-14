@@ -141,12 +141,24 @@ export function createCaLogin(deps) {
     }
     if (action === 'cloud-status') {
       const r = await deps.dbRead('chatAdmin/_global/caStatus');
-      if (!r || typeof r !== 'object') return ok({ status: null });
-      return ok({ status: { at: Number(r.at) || 0, mode: clean(r.mode, 12), accounts: Number(r.accounts) || 0, scripts: Number(r.scripts) || 0, joined: Number(r.joined) || 0,
+      const offFlag = await deps.dbRead('chatAdmin/_global/caOff');
+      const isOff = !!(offFlag && offFlag.off);
+      if (!r || typeof r !== 'object') return ok({ status: null, off: isOff });
+      return ok({ off: isOff, status: { at: Number(r.at) || 0, mode: clean(r.mode, 12), accounts: Number(r.accounts) || 0, scripts: Number(r.scripts) || 0, joined: Number(r.joined) || 0,
         running: !!r.running, lines: (Array.isArray(r.lines) ? r.lines : []).slice(-10).map((l) => clean(l, 500)),
         who: (Array.isArray(r.who) ? r.who : []).slice(0, 5).map((l) => clean(l, 200)) } });
     }
+    if (action === 'cloud-off') {
+      // «Отключить бота / Включить бота»: метка, которую облако видит само (за ~20 секунд выходит из видеочатов и не запускается)
+      const off = body.off === true;
+      await deps.dbWrite('chatAdmin/_global/caOff', { off, at: now() });
+      if (off) return ok({ off: true });
+      await deps.dbWrite('chatAdmin/_global/caRestartAt', now());
+      try { await deps.dispatchCloud(); return ok({ off: false, started: true }); } catch { return ok({ off: false, started: false }); }   // не вышло — облако стартует само по расписанию
+    }
     if (action === 'cloud-run') {
+      const offNow = await deps.dbRead('chatAdmin/_global/caOff');
+      if (offNow && offNow.off) return bad('Бот отключён. Сначала нажмите «Включить бота».', 409);
       const last = Number(await deps.dbRead('chatAdmin/_global/caRunAt')) || 0;
       if (now() - last < 60000) return bad('Запуск уже просили меньше минуты назад. Подождите.', 429);
       await deps.dbWrite('chatAdmin/_global/caRunAt', now());
@@ -265,7 +277,8 @@ export function createCaLogin(deps) {
         if ((Number(at) || 0) > (Number(res && res.at) || 0)) names.push(n);
         if (names.length >= 5) break;
       }
-      return ok({ names, restartAt: Number(await deps.dbRead('chatAdmin/_global/caRestartAt')) || 0 });
+      const offF = await deps.dbRead('chatAdmin/_global/caOff');
+      return ok({ names, restartAt: Number(await deps.dbRead('chatAdmin/_global/caRestartAt')) || 0, off: !!(offF && offF.off) });
     }
     if (op === 'chats-result') {
       const name = String(body.name || '');

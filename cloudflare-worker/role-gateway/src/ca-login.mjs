@@ -148,6 +148,28 @@ export function createCaLogin(deps) {
         running: !!r.running, lines: (Array.isArray(r.lines) ? r.lines : []).slice(-10).map((l) => clean(l, 500)),
         who: (Array.isArray(r.who) ? r.who : []).slice(0, 5).map((l) => clean(l, 200)) } });
     }
+    if (action === 'profile-get') {
+      const r = await deps.dbRead('chatAdmin/_global/caProfile');
+      return ok({ profile: r && typeof r === 'object' ? { name: clean(r.name, 64), about: clean(r.about, 140), showVer: r.showVer !== false, avatar: typeof r.avatar === 'string' ? r.avatar : '', at: Number(r.at) || 0 } : null });
+    }
+    if (action === 'profile-set') {
+      // оформление ВСЕХ подключённых аккаунтов: название, описание, аватарка (JPEG). Облако само применяет за ~20 секунд
+      if (body.reset === true) { await deps.dbDelete('chatAdmin/_global/caProfile'); return ok({ profile: null }); }
+      const prev = (await deps.dbRead('chatAdmin/_global/caProfile')) || {};
+      const name = clean(body.name, 64), about = clean(body.about, 140);
+      if (!name) return bad('Название не может быть пустым.');
+      let avatar = typeof prev.avatar === 'string' ? prev.avatar : '';
+      if (body.avatar === '') avatar = '';
+      else if (typeof body.avatar === 'string') {
+        const a = body.avatar.replace(/^data:image\/jpeg;base64,/, '');
+        if (!/^[A-Za-z0-9+/=]+$/.test(a) || a.length > 260000 || a.length < 200) return bad('Аватарка: нужен JPEG до 190 КБ.');
+        if (!a.startsWith('/9j/')) return bad('Аватарка должна быть в формате JPEG.');
+        avatar = a;
+      }
+      const rec = { name, about, showVer: body.showVer !== false, avatar, at: now() };
+      await deps.dbWrite('chatAdmin/_global/caProfile', rec);
+      return ok({ profile: { name, about, showVer: rec.showVer, avatar, at: rec.at } });
+    }
     if (action === 'cloud-off') {
       // «Отключить бота / Включить бота»: метка, которую облако видит само (за ~20 секунд выходит из видеочатов и не запускается)
       const off = body.off === true;
@@ -261,6 +283,11 @@ export function createCaLogin(deps) {
       const owners = (typeof deps.ownerIds === 'function' ? deps.ownerIds() : []).map(String).filter((x) => /^\d{5,15}$/.test(x)).slice(0, 10);
       return ok({ data: r && typeof r.data === 'string' ? r.data : null, at: Number(r && r.at) || 0, owners });
     }
+    if (op === 'profile') {
+      const r = await deps.dbRead('chatAdmin/_global/caProfile');
+      if (!r || typeof r !== 'object') return ok({ profile: null });
+      return ok({ profile: { name: clean(r.name, 64), about: clean(r.about, 140), showVer: r.showVer !== false, avatar: typeof r.avatar === 'string' ? r.avatar : '', at: Number(r.at) || 0 } });
+    }
     if (op === 'status') {
       const n = (v) => Math.max(0, Math.min(1000, Math.floor(Number(v) || 0)));
       const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-10).map((l) => clean(l, 500)).filter(Boolean);
@@ -278,7 +305,8 @@ export function createCaLogin(deps) {
         if (names.length >= 5) break;
       }
       const offF = await deps.dbRead('chatAdmin/_global/caOff');
-      return ok({ names, restartAt: Number(await deps.dbRead('chatAdmin/_global/caRestartAt')) || 0, off: !!(offF && offF.off) });
+      const profR = await deps.dbRead('chatAdmin/_global/caProfile');
+      return ok({ names, restartAt: Number(await deps.dbRead('chatAdmin/_global/caRestartAt')) || 0, off: !!(offF && offF.off), profileAt: Number(profR && profR.at) || 0 });
     }
     if (op === 'chats-result') {
       const name = String(body.name || '');

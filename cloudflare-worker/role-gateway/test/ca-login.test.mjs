@@ -129,6 +129,22 @@ store.chatAdmin._global.caRunAt = 0; store.chatAdmin._global.caStatus.at = Date.
 const cf = await api.panel({ action: 'cloud-run' });
 t('нет права и облако молчит — понятная причина', cf.status === 502 && /нет прав/.test(cf.body.error));
 cloudFail = false;
+// --- «Отключить бота» ---
+t('по умолчанию бот включён', (await api.cloudRunner({ op: 'chat-requests' })).body.off === false && (await api.panel({ action: 'cloud-status' })).body.off === false);
+const offR = await api.panel({ action: 'cloud-off', off: true });
+t('бот отключён', offR.status === 200 && offR.body.off === true && store.chatAdmin._global.caOff.off === true);
+t('облако видит, что бот отключён', (await api.cloudRunner({ op: 'chat-requests' })).body.off === true);
+t('панель видит, что бот отключён', (await api.panel({ action: 'cloud-status' })).body.off === true);
+const runsBefore = cloudRuns; store.chatAdmin._global.caRunAt = 0;
+const blocked = await api.panel({ action: 'cloud-run' });
+t('при отключённом боте перезапуск отклонён', blocked.status === 409 && cloudRuns === runsBefore);
+const onR = await api.panel({ action: 'cloud-off', off: false });
+t('бот включён и облако запущено', onR.status === 200 && onR.body.off === false && onR.body.started === true && cloudRuns === runsBefore + 1);
+t('метка снята', (await api.cloudRunner({ op: 'chat-requests' })).body.off === false);
+cloudFail = true; await api.panel({ action: 'cloud-off', off: true });
+const onSoft = await api.panel({ action: 'cloud-off', off: false });
+t('включение без права на GitHub не падает (облако стартует по расписанию)', onSoft.status === 200 && onSoft.body.started === false);
+cloudFail = false;
 
 // --- список чатов аккаунта ---
 t('чаты: аккаунта нет — 404', (await api.panel({ action: 'chats-request', name: 'nope' })).status === 404);

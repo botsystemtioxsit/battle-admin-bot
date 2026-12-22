@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Чат Twitch для OBS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --fs: 28px; --w: 100vw; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+    font-family: "Segoe UI", "Segoe UI Variable", Roboto, Arial, sans-serif; }
+  /* ---------- сам чат (то, что видно в OBS) ---------- */
+  #chat { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 12px;
+    display: flex; flex-direction: column; justify-content: flex-end; gap: 6px;
+    font-size: var(--fs); line-height: 1.25; color: #fff; }
+  .msg { padding: 6px 12px; border-radius: 10px; background: rgba(0,0,0,.55);
+    text-shadow: 0 1px 3px rgba(0,0,0,.9); word-wrap: break-word; overflow-wrap: anywhere;
+    animation: in .22s ease-out; transition: opacity .6s ease; }
+  .msg.out { opacity: 0; }
+  .msg.plain { background: transparent; padding-left: 0; padding-right: 0; }
+  .nick { font-weight: 700; margin-right: .4em; }
+  .nick::after { content: ":"; color: #ddd; font-weight: 400; }
+  .act .txt { font-style: italic; }
+  .emote { height: 1.5em; vertical-align: middle; margin: -0.2em 1px; }
+  .mark { font-size: .65em; padding: 1px 6px; border-radius: 6px; margin-right: .5em;
+    vertical-align: middle; font-weight: 700; color: #000; }
+  .mark.b { background: #ff4d4d; } .mark.m { background: #35e08f; } .mark.v { background: #c084fc; }
+  @keyframes in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  #status { position: absolute; top: 6px; left: 8px; font-size: 14px; padding: 3px 10px;
+    border-radius: 8px; background: rgba(0,0,0,.7); color: #ffd166; display: none; }
+  /* ---------- страница настройки (когда канал не указан) ---------- */
+  body.setup { background: #14131c; overflow: auto; color: #eee; }
+  body.setup #chat, body.setup #status { display: none !important; }
+  #setup { display: none; max-width: 760px; margin: 0 auto; padding: 28px 18px 60px; font-size: 16px; }
+  body.setup #setup { display: block; }
+  #setup h1 { font-size: 26px; margin: 0 0 6px; }
+  #setup p { color: #b9b6c9; margin: 6px 0 14px; }
+  #setup label { display: block; margin: 14px 0 4px; color: #d9d6e8; font-weight: 600; }
+  #setup input[type=text], #setup input[type=number], #setup select {
+    width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #3a3850;
+    background: #1d1c2a; color: #fff; font-size: 16px; }
+  #setup .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  #setup .chk { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-weight: 400; }
+  #setup .chk input { width: 18px; height: 18px; }
+  #linkbox { margin-top: 20px; padding: 14px; border-radius: 10px; background: #1d1c2a; border: 1px solid #3a3850; }
+  #link { width: 100%; word-break: break-all; font-family: Consolas, monospace; font-size: 14px; color: #8ee6ff; }
+  button { cursor: pointer; border: 0; border-radius: 8px; padding: 10px 18px; font-size: 16px;
+    font-weight: 600; background: #60cdff; color: #000; margin-top: 10px; }
+  button:disabled { opacity: .4; cursor: default; }
+  #prev { position: relative; height: 340px; margin-top: 16px; border-radius: 10px; overflow: hidden;
+    background: repeating-conic-gradient(#2a2938 0% 25%, #232231 0% 50%) 0 0 / 28px 28px; }
+  #prev iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
+  ol { color: #b9b6c9; padding-left: 20px; } ol li { margin: 6px 0; }
+  .small { font-size: 13px; color: #8d8aa3; }
+</style>
+</head>
+<body>
+<div id="status"></div>
+<div id="chat"></div>
+
+<div id="setup">
+  <h1>Чат Twitch для OBS</h1>
+  <p>Показывает сообщения зрителей поверх стрима. Вход в Twitch не нужен — страница только читает открытый чат.</p>
+
+  <label for="f-channel">Имя канала на Twitch</label>
+  <input id="f-channel" type="text" placeholder="например: shroud" autocomplete="off" spellcheck="false">
+
+  <div class="row">
+    <div><label for="f-size">Размер букв</label><input id="f-size" type="number" min="12" max="96" value="28"></div>
+    <div><label for="f-max">Сколько сообщений на экране</label><input id="f-max" type="number" min="3" max="50" value="12"></div>
+  </div>
+  <div class="row">
+    <div><label for="f-fade">Исчезают через (секунд, 0 = не исчезают)</label><input id="f-fade" type="number" min="0" max="600" value="0"></div>
+    <div><label for="f-bg">Подложка под сообщением</label>
+      <select id="f-bg"><option value="1">Тёмная</option><option value="0">Без подложки</option></select></div>
+  </div>
+  <label class="chk"><input id="f-emotes" type="checkbox" checked> Показывать смайлы Twitch</label>
+  <label class="chk"><input id="f-cmds" type="checkbox" checked> Прятать команды (сообщения, которые начинаются с «!»)</label>
+  <label for="f-hide">Не показывать этих людей (через запятую, например ботов)</label>
+  <input id="f-hide" type="text" placeholder="nightbot, streamelements" autocomplete="off" spellcheck="false">
+
+  <div id="linkbox">
+    <b>Ссылка для OBS</b>
+    <div id="link" class="small">Впиши имя канала — ссылка появится здесь.</div>
+    <button id="copy" disabled>Скопировать ссылку</button>
+  </div>
+
+  <div id="prev" hidden></div>
+
+  <h2>Как поставить в OBS</h2>
+  <ol>
+    <li>В OBS в списке «Источники» нажми <b>＋</b> и выбери <b>«Браузер»</b> (Browser).</li>
+    <li>Назови как хочешь, например «Чат».</li>
+    <li>В поле <b>URL</b> вставь скопированную ссылку.</li>
+    <li>Ширина <b>500</b>, высота <b>800</b> (можно любые — чат сам занимает всё окно и прижимается к низу).</li>
+    <li>Нажми ОК. Потом мышкой перетащи чат туда, где он нужен на экране.</li>
+  </ol>
+  <p class="small">Не показываются: значки подписчиков и сторонние смайлы (BTTV, 7TV) — это нельзя получить без входа в Twitch. Смайлы самого Twitch работают.</p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var Q = new URLSearchParams(location.search);
+  var CHANNEL_RE = /^[A-Za-z0-9_]{3,25}$/;
+  var channel = (Q.get('channel') || '').trim().toLowerCase();
+
+  function num(name, def, min, max) {
+    var v = parseFloat(Q.get(name));
+    if (!isFinite(v)) return def;
+    return Math.min(max, Math.max(min, v));
+  }
+  var opt = {
+    size: num('size', 28, 12, 96),
+    max: Math.round(num('max', 12, 3, 50)),
+    fade: num('fade', 0, 0, 600),
+    bg: Q.get('bg') !== '0',
+    emotes: Q.get('emotes') !== '0',
+    cmds: Q.get('cmds') !== '0',            // 1 = прятать «!команды»
+    hide: (Q.get('hide') || '').toLowerCase().split(',').map(function (s) { return s.trim(); }).filter(Boolean),
+    debug: Q.get('debug') === '1'
+  };
+  document.documentElement.style.setProperty('--fs', opt.size + 'px');
+
+  var $chat = document.getElementById('chat');
+  var $status = document.getElementById('status');
+
+  /* ===== страница настройки ===== */
+  if (!CHANNEL_RE.test(channel)) { document.body.classList.add('setup'); initSetup(); return; }
+
+  /* ===== чат ===== */
+  function setStatus(text) {
+    if (!text) { $status.style.display = 'none'; return; }
+    $status.textContent = text; $status.style.display = 'block';
+  }
+
+  function addMessage(m) {
+    if (opt.hide.indexOf(m.login) !== -1) return;
+    if (opt.cmds && m.text.charAt(0) === '!') return;
+
+    var el = document.createElement('div');
+    el.className = 'msg' + (opt.bg ? '' : ' plain') + (m.action ? ' act' : '');
+    el.dataset.login = m.login;
+    if (m.id) el.dataset.id = m.id;
+
+    if (m.broadcaster) el.appendChild(mark('b', 'СТРИМЕР'));
+    else if (m.mod) el.appendChild(mark('m', 'МОДЕР'));
+    else if (m.vip) el.appendChild(mark('v', 'VIP'));
+
+    var nick = document.createElement('span');
+    nick.className = 'nick';
+    nick.textContent = m.name;
+    nick.style.color = m.color || '#c7c3e0';
+    el.appendChild(nick);
+
+    var txt = document.createElement('span');
+    txt.className = 'txt';
+    fillText(txt, m.text, opt.emotes ? m.emotes : []);
+    if (m.action) txt.style.color = m.color || '#fff';
+    el.appendChild(txt);
+
+    $chat.appendChild(el);
+    while ($chat.children.length > opt.max) $chat.removeChild($chat.firstChild);
+    if (opt.fade > 0) {
+      setTimeout(function () { el.classList.add('out'); setTimeout(function () { el.remove(); }, 700); }, opt.fade * 1000);
+    }
+  }
+  function mark(cls, label) {
+    var s = document.createElement('span'); s.className = 'mark ' + cls; s.textContent = label; return s;
+  }
+
+  // emotes: [{id, from, to}] — позиции в символах Юникода (не в кодах UTF-16)
+  function fillText(box, text, emotes) {
+    var chars = Array.from(text);
+    var pos = 0;
+    emotes.sort(function (a, b) { return a.from - b.from; });
+    emotes.forEach(function (e) {
+      if (e.from < pos || e.to >= chars.length || e.from > e.to) return;
+      if (e.from > pos) box.appendChild(document.createTextNode(chars.slice(pos, e.from).join('')));
+      var img = document.createElement('img');
+      img.className = 'emote';
+      img.alt = chars.slice(e.from, e.to + 1).join('');
+      img.src = 'https://static-cdn.jtvnw.net/emoticons/v2/' + encodeURIComponent(e.id) + '/default/dark/2.0';
+      img.onerror = function () { img.replaceWith(document.createTextNode(img.alt)); };
+      box.appendChild(img);
+      pos = e.to + 1;
+    });
+    if (pos < chars.length) box.appendChild(document.createTextNode(chars.slice(pos).join('')));
+  }
+
+  /* ===== разбор строк IRC ===== */
+  function unescTag(v) {
+    return v.replace(/\\(.)/g, function (_, c) {
+      return c === 's' ? ' ' : c === 'n' ? '\n' : c === ':' ? ';' : c === 'r' ? '\r' : c === '\\' ? '\\' : c;
+    });
+  }
+  function parseLine(line) {
+    var tags = {}, rest = line;
+    if (rest.charAt(0) === '@') {
+      var sp = rest.indexOf(' ');
+      rest.slice(1, sp).split(';').forEach(function (kv) {
+        var i = kv.indexOf('=');
+        tags[i < 0 ? kv : kv.slice(0, i)] = i < 0 ? '' : unescTag(kv.slice(i + 1));
+      });
+      rest = rest.slice(sp + 1);
+    }
+    var prefix = '';
+    if (rest.charAt(0) === ':') {
+      var sp2 = rest.indexOf(' ');
+      prefix = rest.slice(1, sp2);
+      rest = rest.slice(sp2 + 1);
+    }
+    var trailing = '';
+    var ti = rest.indexOf(' :');
+    if (ti >= 0) { trailing = rest.slice(ti + 2); rest = rest.slice(0, ti); }
+    var parts = rest.split(' ').filter(Boolean);
+    return { tags: tags, prefix: prefix, cmd: parts[0] || '', params: parts.slice(1), trailing: trailing };
+  }
+  function parseEmotes(s) {
+    var out = [];
+    if (!s) return out;
+    s.split('/').forEach(function (grp) {
+      var i = grp.indexOf(':'); if (i < 0) return;
+      var id = grp.slice(0, i);
+      if (!/^[A-Za-z0-9_]{1,40}$/.test(id)) return;
+      grp.slice(i + 1).split(',').forEach(function (r) {
+        var m = /^(\d+)-(\d+)$/.exec(r);
+        if (m) out.push({ id: id, from: +m[1], to: +m[2] });
+      });
+    });
+    return out;
+  }
+  function cleanColor(c) { return /^#[0-9a-fA-F]{6}$/.test(c || '') ? c : ''; }
+
+  function handle(line) {
+    var p = parseLine(line);
+    if (p.cmd === 'PING') { send('PONG :' + (p.trailing || 'tmi.twitch.tv')); return; }
+    if (p.cmd === '001') { setStatus(opt.debug ? 'подключено, жду сообщения…' : ''); return; }
+    if (p.cmd === 'JOIN') { return; }
+    if (p.cmd === 'NOTICE' && /Login|Improperly|authentication/i.test(p.trailing)) {
+      setStatus('Twitch не пустил: ' + p.trailing); return;
+    }
+    if (p.cmd === 'RECONNECT') { try { ws.close(); } catch (e) {} return; }
+    if (p.cmd === 'CLEARCHAT') {
+      var who = p.trailing;
+      Array.prototype.slice.call($chat.children).forEach(function (el) {
+        if (!who || el.dataset.login === who.toLowerCase()) el.remove();
+      });
+      return;
+    }
+    if (p.cmd === 'CLEARMSG') {
+      var tid = p.tags['target-msg-id'];
+      Array.prototype.slice.call($chat.children).forEach(function (el) { if (tid && el.dataset.id === tid) el.remove(); });
+      return;
+    }
+    if (p.cmd !== 'PRIVMSG') return;
+
+    var login = (p.prefix.split('!')[0] || '').toLowerCase();
+    var text = p.trailing, action = false;
+    var am = /^\u0001ACTION (.*?)\u0001?$/.exec(text);
+    if (am) { action = true; text = am[1]; }
+    var badges = p.tags.badges || '';
+    addMessage({
+      id: p.tags.id || '',
+      login: login,
+      name: (p.tags['display-name'] || login).slice(0, 40),
+      color: cleanColor(p.tags.color),
+      text: text.slice(0, 500),
+      action: action,
+      emotes: parseEmotes(p.tags.emotes),
+      broadcaster: /(^|,)broadcaster\//.test(badges),
+      mod: p.tags.mod === '1' || /(^|,)moderator\//.test(badges),
+      vip: /(^|,)vip\//.test(badges)
+    });
+  }
+
+  /* ===== соединение с Twitch (анонимно, только чтение) ===== */
+  var ws = null, tries = 0, buf = '';
+  function send(s) { if (ws && ws.readyState === 1) ws.send(s); }
+  function connect() {
+    setStatus(opt.debug || tries > 0 ? 'подключаюсь к чату…' : '');
+    try { ws = new WebSocket('wss://irc-ws.chat.twitch.tv:443'); } catch (e) { retry(); return; }
+    ws.onopen = function () {
+      tries = 0;
+      send('CAP REQ :twitch.tv/tags twitch.tv/commands');
+      send('PASS SCHMOOPIIE');
+      send('NICK justinfan' + (10000 + Math.floor(Math.random() * 80000)));
+      send('JOIN #' + channel);
+      setStatus(opt.debug ? 'подключено к #' + channel : '');
+    };
+    ws.onmessage = function (ev) {
+      buf += ev.data;
+      var lines = buf.split('\r\n'); buf = lines.pop();
+      lines.forEach(function (l) { if (l) { try { handle(l); } catch (e) { if (opt.debug) console.error(e, l); } } });
+    };
+    ws.onclose = retry;
+    ws.onerror = function () { try { ws.close(); } catch (e) {} };
+  }
+  function retry() {
+    tries++;
+    var wait = Math.min(30000, 1000 * Math.pow(2, Math.min(tries, 5)));
+    setStatus('нет связи с Twitch, пробую снова через ' + Math.round(wait / 1000) + ' с');
+    setTimeout(connect, wait);
+  }
+  connect();
+
+  /* проверка без Twitch: ?demo=1 сыплет выдуманные сообщения */
+  if (Q.get('demo') === '1') {
+    var names = ['Лиса', 'Max_Play', 'ТихийДом', 'neko_77', 'Vanya'];
+    var cols = ['#ff6b9d', '#35e08f', '#60cdff', '#ffd166', '#c084fc'];
+    var texts = ['всем привет!', 'как дела на стриме?', 'ну это жесть 😂', 'зачёт', 'го ещё катку', 'звук норм?'];
+    var n = 0;
+    setInterval(function () {
+      addMessage({ login: 'demo' + n, name: names[n % 5], color: cols[n % 5], text: texts[n % 6], emotes: [],
+        action: n % 7 === 6, mod: n % 5 === 2, broadcaster: false, vip: false, id: 'd' + n });
+      n++;
+    }, 1200);
+  }
+
+  /* ===== настройка: сборка ссылки и предпросмотр ===== */
+  function initSetup() {
+    var $ = function (id) { return document.getElementById(id); };
+    var fields = ['f-channel', 'f-size', 'f-max', 'f-fade', 'f-bg', 'f-emotes', 'f-cmds', 'f-hide'];
+    function build() {
+      var ch = $('f-channel').value.trim().replace(/^https?:\/\/(www\.)?twitch\.tv\//i, '').replace(/[\/?#].*$/, '').replace(/^@/, '').toLowerCase();
+      var ok = CHANNEL_RE.test(ch);
+      $('copy').disabled = !ok;
+      if (!ok) { $('link').textContent = ch ? 'Имя канала: 3–25 букв, цифр или «_».' : 'Впиши имя канала — ссылка появится здесь.'; $('prev').hidden = true; return; }
+      var u = new URL(location.href.split('?')[0].split('#')[0]);
+      u.searchParams.set('channel', ch);
+      u.searchParams.set('size', $('f-size').value || '28');
+      u.searchParams.set('max', $('f-max').value || '12');
+      if (+$('f-fade').value > 0) u.searchParams.set('fade', $('f-fade').value);
+      if ($('f-bg').value === '0') u.searchParams.set('bg', '0');
+      if (!$('f-emotes').checked) u.searchParams.set('emotes', '0');
+      if (!$('f-cmds').checked) u.searchParams.set('cmds', '0');
+      var hide = $('f-hide').value.split(',').map(function (s) { return s.trim().toLowerCase(); }).filter(function (s) { return /^[a-z0-9_]{1,25}$/.test(s); });
+      if (hide.length) u.searchParams.set('hide', hide.join(','));
+      var url = u.toString();
+      $('link').textContent = url;
+      var prev = $('prev');
+      prev.hidden = false;
+      var ifr = prev.querySelector('iframe');
+      if (!ifr) { ifr = document.createElement('iframe'); prev.appendChild(ifr); }
+      if (ifr.dataset.src !== url) { ifr.dataset.src = url; ifr.src = url; }
+    }
+    fields.forEach(function (id) { $(id).addEventListener('input', build); $(id).addEventListener('change', build); });
+    $('copy').addEventListener('click', function () {
+      var t = $('link').textContent;
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () {
+        $('copy').textContent = 'Скопировано ✓';
+      }, function () {
+        var r = document.createRange(); r.selectNodeContents($('link'));
+        var s = getSelection(); s.removeAllRanges(); s.addRange(r);
+        $('copy').textContent = 'Выделено — нажми Ctrl+C';
+      });
+      setTimeout(function () { $('copy').textContent = 'Скопировать ссылку'; }, 2500);
+    });
+    build();
+  }
+})();
+</script>
+</body>
+</html>

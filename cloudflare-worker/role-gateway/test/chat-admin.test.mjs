@@ -285,6 +285,16 @@ async function enabled(extraMeta = {}, envOpts) {
   r = await e.ca.onMessage({ ...msg(USER, ''), text: undefined, new_chat_members: [{ id: 7 }] });
   t('служебное «вошёл» удаляется', r === true && e.calls.filter((c) => c.method === 'deleteMessage').length === delsBefore + 1);
 
+  const delsCall = e.calls.filter((c) => c.method === 'deleteMessage').length;
+  r = await e.ca.onMessage({ ...msg(USER, ''), text: undefined, video_chat_started: {} });
+  t('служебное «начал(а) видеочат» удаляется', r === true && e.calls.filter((c) => c.method === 'deleteMessage').length === delsCall + 1);
+  r = await e.ca.onMessage({ ...msg(USER, ''), text: undefined, video_chat_ended: { duration: 10800 } });
+  t('служебное «завершил(а) видеочат» удаляется', r === true && e.calls.filter((c) => c.method === 'deleteMessage').length === delsCall + 2);
+  const off = await enabled({ cfg: { cleanCalls: false, captcha: false } });
+  const offBefore = off.calls.filter((c) => c.method === 'deleteMessage').length;
+  await off.ca.onMessage({ ...msg(USER, ''), text: undefined, video_chat_started: {} });
+  t('выключено (/set cleanCalls off) — сообщение остаётся', off.calls.filter((c) => c.method === 'deleteMessage').length === offBefore);
+
   await e.ca.onChatMember(same({ invite_link: { invite_link: 'https://t.me/+AAAA', name: 'Друзья' } }));
   t('вход записан: событие, ссылка, счётчики', e.db.root.chatAdmin[KEY].daily['2026-11-11'].joins === 1 && Object.keys(e.db.root.chatAdmin[KEY].links).length === 1 && e.db.root.chatAdmin[KEY].users['7'].status === 'member');
   t('приветствие отправлено по умолчанию', e.sent().at(-1).includes('Вася') && e.sent().at(-1).includes('Наш чат'));

@@ -24,8 +24,8 @@ import { createIris, IRIS_CFG_DEFAULTS, IRIS_CFG_KEYS, IRIS_COMMANDS, IRIS_PUBLI
 const GLOBAL = 'chatAdmin/_global';
 const EVENTS_KEEP_DAYS = 120;
 const DAILY_KEEP_DAYS = 800;
-const CFG_DEFAULTS = Object.freeze({ welcome: false, welcomeText: '', rules: '', links: false, cleanup: false, count: true, maxWarns: 3, tz: 'Europe/Berlin', captcha: true, captchaSec: 10, callChannel: '', ...IRIS_CFG_DEFAULTS });
-export const CFG_KEYS = Object.freeze({ welcome: 'bool', links: 'bool', cleanup: 'bool', count: 'bool', captcha: 'bool', maxWarns: 'num', captchaSec: 'num', tz: 'tz', welcomeText: 'text', rules: 'text', callChannel: 'text', ...IRIS_CFG_KEYS });
+const CFG_DEFAULTS = Object.freeze({ welcome: false, welcomeText: '', rules: '', links: false, cleanup: false, cleanCalls: true, count: true, maxWarns: 3, tz: 'Europe/Berlin', captcha: true, captchaSec: 10, callChannel: '', ...IRIS_CFG_DEFAULTS });
+export const CFG_KEYS = Object.freeze({ welcome: 'bool', links: 'bool', cleanup: 'bool', cleanCalls: 'bool', count: 'bool', captcha: 'bool', maxWarns: 'num', captchaSec: 'num', tz: 'tz', welcomeText: 'text', rules: 'text', callChannel: 'text', ...IRIS_CFG_KEYS });
 const MEMBER_STATUSES = new Set(['creator', 'administrator', 'member']);
 const HOW_LABELS = { invite: 'по пригласительной ссылке', added: 'добавил участник', request: 'по заявке', folder: 'по папке чатов', direct: 'сам (поиск или публичная ссылка)' };
 
@@ -951,7 +951,7 @@ export function createChatAdmin(deps) {
   function settingsText(meta) {
     const c = cfgOf(meta);
     const on = (v) => (v ? 'включено' : 'выключено');
-    return ['⚙️ Настройки чата', `welcome — приветствие новичков: ${on(c.welcome)}`, `links — удалять ссылки у обычных участников: ${on(c.links)}`, `cleanup — удалять служебные «вошёл/вышел»: ${on(c.cleanup)}`,
+    return ['⚙️ Настройки чата', `welcome — приветствие новичков: ${on(c.welcome)}`, `links — удалять ссылки у обычных участников: ${on(c.links)}`, `cleanup — удалять служебные «вошёл/вышел»: ${on(c.cleanup)}`, `cleanCalls — удалять служебные «начал(а) / завершил(а) видеочат»: ${on(c.cleanCalls)}`,
       `captcha — проверка «я не бот» для новичков: ${on(c.captcha)} (captchaSec — секунд на ответ: ${c.captchaSec})`, `count — считать сообщения (только счётчик): ${on(c.count)}`, `maxWarns — предупреждений до мута: ${c.maxWarns}`, `tz — часовой пояс: ${c.tz}`, `karma — карма за «+» и «спасибо»: ${on(c.karma)}`, `flood — антифлуд: ${on(c.flood)} (floodMax — сообщений за 10 секунд: ${c.floodMax})`, `noFwd — запрет пересылок: ${on(c.noFwd)}`, `newbieLinks — без ссылок в первые сутки: ${on(c.newbieLinks)}`, `games — игры и ириски: ${on(c.games)}`, `night — ночной режим: ${c.night || 'выключен'} (/night 23:00-07:00)`, `Запрещённых слов: ${String(c.words || '').split(',').filter(Boolean).length} (/words)`, '', 'Менять: /set <ключ> on|off (или число). Приветствие: /setwelcome текст ({name}, {chat}). Правила: /setrules текст.'].join('\n');
   }
 
@@ -1216,6 +1216,11 @@ export function createChatAdmin(deps) {
     }
     if (isPaused(meta)) return false;
     const cfg = cfgOf(meta);
+    // служебные «начал(а) видеочат» / «завершил(а) видеочат (3 часа)» — стираются (нужно право бота «Удаление сообщений»)
+    if (cfg.cleanCalls && (msg.video_chat_started || msg.video_chat_ended || msg.video_chat_scheduled)) {
+      await deps.tg('deleteMessage', { chat_id: chat.id, message_id: msg.message_id }).catch(() => {});
+      return true;
+    }
     if (cfg.captcha) await sweepCaptcha(chatKey).catch(() => 0);
 
     // «бан везде»: человек из списка вошёл (служебное сообщение) или написал — блокируем и убираем сообщение

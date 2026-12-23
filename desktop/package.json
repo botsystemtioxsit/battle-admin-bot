@@ -1,6 +1,6 @@
 {
   "name": "battle-admin-desktop",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "private": true,
   "description": "Десктоп-приложение (Electron) для панели администратора БАТТЛ — окно, которое открывает живую панель без браузера.",
   "author": {
@@ -32,7 +32,8 @@
     },
     "files": [
       "main.js",
-      "package.json"
+      "package.json",
+      "build/icon.png"
     ],
     "linux": {
       "target": [
@@ -43,7 +44,8 @@
       "category": "Utility",
       "artifactName": "${name}-${version}-${arch}.${ext}",
       "extraFiles": [
-        { "from": "install-launcher.sh", "to": "install-launcher.sh" }
+        { "from": "install-launcher.sh", "to": "install-launcher.sh" },
+        { "from": "build/icon.png", "to": "icon.png" }
       ]
     },
     "win": {

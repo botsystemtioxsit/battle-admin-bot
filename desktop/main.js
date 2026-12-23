@@ -54,7 +54,8 @@ function createWindow() {
     minHeight: 560,
     title: windowTitle(),
     autoHideMenuBar: true, // строка меню (File/Edit/...) панели не нужна — тут её просто прячем, а не убираем совсем, Alt всё ещё её покажет при необходимости
-    backgroundColor: '#0b0b0f', // совпадает с тёмным фоном панели — без этого при загрузке на миг мелькает белый экран
+    backgroundColor: '#12071F', // совпадает с тёмным фоном панели — без этого при загрузке на миг мелькает белый экран
+    icon: path.join(__dirname, 'build', 'icon.png'), // значок окна (логотип GST)
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false, // страница панели не должна иметь доступ к Node.js API — это чужой веб-контент, пусть и наш собственный

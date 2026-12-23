@@ -21,7 +21,6 @@
 import { getAdminAccessToken, resetAdminTokenCache } from './firebase-admin.mjs';
 import { createChatAdmin, chatKeyOf, userKeyOf, cleanText as chatCleanText, CFG_KEYS } from './chat-admin.mjs';
 import { createMailer } from './mailer.mjs';
-import { createCaLogin, OIDC_ISSUER } from './ca-login.mjs';
 
 const FIREBASE_DB_URL = 'https://zolotaya-kletka-default-rtdb.firebaseio.com';
 const GITHUB_OWNER = 'botsystemtioxsit';
@@ -1379,30 +1378,6 @@ async function tgApiWithToken(token, method, payload, timeoutMs = 8000) {
     return { ok: false, description: String((err && err.message) || err) };
   }
 }
-// Вход аккаунта Telegram для «Облака» из панели (см. ca-login.mjs). Всё лежит в закрытом узле chatAdmin/_global.
-let caLoginHolder = { key: null, inst: null };
-function getCaLogin(env) {
-  const key = String(env.BOT_TOKEN);
-  if (caLoginHolder.key === key && caLoginHolder.inst) return caLoginHolder.inst;
-  const okPath = (p) => { if (!CHAT_DB_PATH_RE.test(p)) throw new Error('недопустимый путь'); return '/' + p + '.json'; };
-  const inst = createCaLogin({
-    dbRead: async (p) => { const r = await dbReadAdmin(env, okPath(p)); return r.ok ? await r.json() : null; },
-    dbWrite: async (p, v) => { const r = await dbWrite(env, okPath(p), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) }); if (!r.ok) throw new Error('база не приняла запись (' + r.status + ')'); },
-    dbDelete: async (p) => { await dbWrite(env, okPath(p), { method: 'DELETE' }); },
-    seal: (text) => mailerSeal(env, text),
-    unseal: (sealed) => mailerUnseal(env, sealed),
-    ownerIds: () => [...ownerIds(env)],
-    dispatch: (req) => ghApi(`/repos/${GITHUB_OWNER}/${DATA_REPO}/actions/workflows/ca-login.yml/dispatches`, env.GITHUB_TOKEN, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: 'main', inputs: { req } }),
-    }),
-    dispatchCloud: () => ghApi(`/repos/${GITHUB_OWNER}/launcher/actions/workflows/chat-accounts-cloud.yml/dispatches`, env.GITHUB_TOKEN, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: 'main' }),
-    }),
-    jwks: async () => { const r = await fetch(`${OIDC_ISSUER}/.well-known/jwks`, { headers: { 'User-Agent': 'battle-role-gateway' } }); if (!r.ok) throw new Error('JWKS ' + r.status); return r.json(); },
-  });
-  caLoginHolder = { key, inst };
-  return inst;
-}
 let mailerHolder = { key: null, inst: null };
 function getMailer(env) {
   const key = String(env.BOT_TOKEN);
@@ -2093,81 +2068,6 @@ export default {
         return jsonResponse({ ok: true, ...out });
       } catch (err) {
         return jsonResponse({ error: 'Firebase отказал: ' + err.message }, 502);
-      }
-    }
-
-    // Облако Chat Accounts (репозиторий launcher): настройки скриптов лежат здесь, а не в секрете GitHub, поэтому их
-    // меняют из программы без новой вставки секрета. Доступ — по длинному случайному номеру (он есть только в секрете
-    // облака и в программе): GET ?id=… отдаёт, POST {id, data} кладёт. Узел закрытый (chatAdmin/_global), пишет Worker.
-    if (url.pathname === '/ca-cloud' && (request.method === 'GET' || request.method === 'POST')) {
-      let id = '';
-      let data;
-      if (request.method === 'GET') id = String(url.searchParams.get('id') || '');
-      else {
-        let body;
-        try { body = await request.json(); } catch { return jsonResponse({ error: 'битый JSON' }, 400); }
-        id = String((body && body.id) || '');
-        data = body && body.data;
-      }
-      if (!/^[0-9a-f]{32}$/.test(id)) return jsonResponse({ error: 'неверный номер' }, 400);
-      const cpath = `/chatAdmin/_global/caCloud/${id}.json`;
-      try {
-        if (request.method === 'GET') {
-          const r = await dbReadAdmin(env, cpath);
-          const cur = r.ok ? await r.json() : null;
-          if (!cur || typeof cur.data !== 'string') return jsonResponse({ ok: true, data: null });
-          return jsonResponse({ ok: true, data: cur.data, at: Number(cur.at) || 0 });
-        }
-        if (typeof data !== 'string' || data.length > 300000) return jsonResponse({ error: 'данные неверные или слишком большие' }, 400);
-        try { JSON.parse(data); } catch { return jsonResponse({ error: 'данные — не JSON' }, 400); }
-        const ex = await dbReadAdmin(env, cpath);
-        const existed = ex.ok && (await ex.json()) != null;
-        if (!existed) {                                   // новых записей не больше 50 — чтобы базу нельзя было забить мусором
-          const lr = await dbReadAdmin(env, '/chatAdmin/_global/caCloud.json', true);
-          const keys = lr.ok ? Object.keys((await lr.json()) || {}) : [];
-          if (keys.length >= 50) return jsonResponse({ error: 'слишком много облачных записей' }, 429);
-        }
-        const w = await dbWrite(env, cpath, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ at: Date.now(), data }) });
-        if (!w.ok) return jsonResponse({ error: 'база не приняла запись (' + w.status + ')' }, 502);
-        return jsonResponse({ ok: true });
-      } catch (err) {
-        return jsonResponse({ error: 'Не вышло: ' + String((err && err.message) || err).slice(0, 120) }, 502);
-      }
-    }
-
-    // Вход аккаунта для «Облака» из панели (только Супердоступ): запуск задачи входа, шаги с кодом, список, удаление.
-    if (url.pathname === '/ca-login' && request.method === 'POST') {
-      let body;
-      try { body = await request.json(); } catch { return jsonResponse({ error: 'битый JSON' }, 400); }
-      const verified = await verifyIdentity(body, env);
-      if (!verified.ok) return jsonResponse({ error: 'Проверка личности не прошла: ' + verified.reason }, 401);
-      const requesterRole = await getRole(verified.userId);
-      if (!isSuperadmin(env, verified.userId, requesterRole)) return jsonResponse({ error: 'Только superadmin' }, 403);
-      try {
-        const r = await getCaLogin(env).panel(body);
-        return jsonResponse(r.body, r.status);
-      } catch (err) {
-        return jsonResponse({ error: 'Не вышло: ' + String((err && err.message) || err).slice(0, 120) }, 502);
-      }
-    }
-
-    // Задачи GitHub (вход аккаунта и облако) приходят сюда с токеном GitHub (OIDC) — никаких общих секретов.
-    if (url.pathname === '/ca-run' && request.method === 'POST') {
-      let body;
-      try { body = await request.json(); } catch { return jsonResponse({ error: 'битый JSON' }, 400); }
-      const auth = String(request.headers.get('Authorization') || '');
-      const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-      const kind = String((body && body.kind) || '');
-      const wf = kind === 'login' ? `${GITHUB_OWNER}/${DATA_REPO}/.github/workflows/ca-login.yml`
-        : kind === 'cloud' ? `${GITHUB_OWNER}/launcher/.github/workflows/chat-accounts-cloud.yml` : '';
-      if (!wf) return jsonResponse({ error: 'неизвестный вид' }, 400);
-      const api = getCaLogin(env);
-      try { await api.verifyOidc(token, wf); } catch (err) { return jsonResponse({ error: 'Проверка задачи не прошла: ' + String((err && err.message) || err).slice(0, 80) }, 401); }
-      try {
-        const r = kind === 'login' ? await api.loginRunner({}, body) : await api.cloudRunner(body);
-        return jsonResponse(r.body, r.status);
-      } catch (err) {
-        return jsonResponse({ error: 'Не вышло: ' + String((err && err.message) || err).slice(0, 120) }, 502);
       }
     }
 

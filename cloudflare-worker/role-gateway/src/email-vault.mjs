@@ -134,5 +134,27 @@ export function createEmailVault({ vault, dbGet, dbUpdate }) {
     return { moved, skipped, taken, last: todo.length ? todo[todo.length - 1] : after, left: keys.filter((k) => k > (todo.length ? todo[todo.length - 1] : after)).length };
   }
 
-  return { put, lookup, getOwn, remove, migrate };
+  // Порцией пройти по игрокам и убрать из users/<id>/attachedEmail открытые почты (перенос в сейф). Список игроков — только ключи.
+  async function migrateUsers({ after = '', limit = 25 } = {}) {
+    const ids = Object.keys((await dbGet('users', { shallow: true })) || {}).filter((k) => UID_RE.test(k)).sort();
+    const todo = ids.filter((k) => k > after).slice(0, Math.max(1, Math.min(200, limit | 0)));
+    let moved = 0, dropped = 0;
+    for (const uid of todo) {
+      const plain = await dbGet(`users/${uid}/attachedEmail`);
+      if (plain == null) continue;
+      const n = typeof plain === 'string' ? normalizeEmail(plain) : null;
+      const holder = n ? await legacyUidOf(n) : null;
+      if (n && (!holder || holder === uid)) {
+        const r = await put(uid, n);
+        if (r.ok) { moved++; continue; }
+      }
+      // почта чужая / неразборчивая / занята другим: открытую копию всё равно убираем
+      await dbUpdate({ [`users/${uid}/attachedEmail`]: null });
+      dropped++;
+    }
+    const last = todo.length ? todo[todo.length - 1] : after;
+    return { moved, dropped, last, left: ids.filter((k) => k > last).length };
+  }
+
+  return { put, lookup, getOwn, remove, migrate, migrateUsers };
 }

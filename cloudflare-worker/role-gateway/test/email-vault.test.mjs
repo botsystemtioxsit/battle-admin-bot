@@ -107,5 +107,17 @@ t('ключ прежнего вида', legacyKey('a.b@c.co') === 'a,b@c,co');
   t('повторный перенос ничего не ломает', (await ev.migrate({ after: '', limit: 500 })).moved === 0);
 }
 
+// ---- перенос игроков с открытой почтой в профиле
+{
+  const users = { '1': { attachedEmail: 'one@x.io' }, '2': { attachedEmail: 'bad mail' }, '3': { name: 'без почты' }, '4': { attachedEmail: 'one@x.io' }, '5': { attachedEmail: 'five@x.io' } };
+  const db = makeDb({ users, emailLogins: { 'five@x,io': '5' } }); const ev = mk(db);
+  let after = '', rounds = 0, moved = 0, dropped = 0;
+  for (;;) { const r = await ev.migrateUsers({ after, limit: 2 }); moved += r.moved; dropped += r.dropped; after = r.last; rounds++; if (!r.left || rounds > 9) break; }
+  t('профили: перенесены 2 (one@ первому, five@), выброшены 2 (мусор и дубль)', moved === 2 && dropped === 2, { moved, dropped });
+  t('открытых почт в профилях не осталось', Object.values(db.root.users).every((u) => u.attachedEmail === undefined) && db.root.users['3'].name === 'без почты');
+  t('почта первому, а не дублю', (await ev.lookup('one@x.io')) === '1' && (await ev.lookup('five@x.io')) === '5');
+  t('в базе нет открытых почт', !/one@x|five@x|bad mail/.test(flat(db.root)));
+}
+
 console.log(bad ? `FAIL: ${bad}, ok: ${ok}` : `ALL PASS (${ok})`);
 process.exit(bad ? 1 : 0);

@@ -21,6 +21,8 @@
 import { getAdminAccessToken, resetAdminTokenCache } from './firebase-admin.mjs';
 import { createChatAdmin, chatKeyOf, userKeyOf, cleanText as chatCleanText, CFG_KEYS } from './chat-admin.mjs';
 import { createMailer } from './mailer.mjs';
+import { vaultFromEnv } from './vault.mjs';
+import { createEmailVault } from './email-vault.mjs';
 
 const FIREBASE_DB_URL = 'https://zolotaya-kletka-default-rtdb.firebaseio.com';
 const GITHUB_OWNER = 'botsystemtioxsit';
@@ -1378,6 +1380,44 @@ async function tgApiWithToken(token, method, payload, timeoutMs = 8000) {
     return { ok: false, description: String((err && err.message) || err) };
   }
 }
+
+// «Сейф» почт (src/vault.mjs + src/email-vault.mjs): в базе почты лежат только зашифрованными, в закрытом узле vaultEmail.
+// Игра, панель, лаунчер и ВидеоЧат ходят за почтами сюда (маршруты /email/*), а не в базу напрямую.
+let emailVaultHolder = { key: null, inst: null };
+async function getEmailVault(env) {
+  const key = String(env.BOT_TOKEN) + '|' + String(env.VAULT_KEYS || '') + '|' + String(env.VAULT_KEY || '');
+  if (emailVaultHolder.key === key && emailVaultHolder.inst) return emailVaultHolder.inst;
+  const vault = await vaultFromEnv(env);
+  const EV_PATH_RE = /^(vaultEmail\/(idx|users)\/[A-Za-z0-9_-]{1,64}|emailLogins|emailLogins\/[^\/\s.#$\[\]]{3,260}|users\/\d{1,15}\/attachedEmail)$/;
+  const inst = createEmailVault({
+    vault,
+    dbGet: async (path, o) => {
+      if (!EV_PATH_RE.test(path)) throw new Error('недопустимый путь');
+      const res = await dbReadAdmin(env, '/' + path.split('/').map(encodeURIComponent).join('/') + '.json', !!(o && o.shallow));
+      if (!res.ok) throw new Error('Firebase GET ' + res.status);
+      return res.json();
+    },
+    dbUpdate: async (updates) => {
+      for (const p of Object.keys(updates)) if (!EV_PATH_RE.test(p)) throw new Error('недопустимый путь записи');
+      const res = await dbWrite(env, '/.json', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updates) });
+      if (!res.ok) throw new Error('Firebase PATCH ' + res.status);
+    },
+  });
+  emailVaultHolder = { key, inst };
+  return inst;
+}
+// Поиск по почте открыт без входа (так вход по почте и устроен), поэтому ограничиваем частоту: не больше 20 в минуту с адреса.
+const emailLookupHits = new Map();
+function emailLookupAllowed(request) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'x';
+  const now = Date.now();
+  if (emailLookupHits.size > 5000) for (const [k, v] of emailLookupHits) if (v.reset < now) emailLookupHits.delete(k);
+  let h = emailLookupHits.get(ip);
+  if (!h || h.reset < now) { h = { n: 0, reset: now + 60000 }; emailLookupHits.set(ip, h); }
+  h.n++;
+  return h.n <= 20;
+}
+
 let mailerHolder = { key: null, inst: null };
 function getMailer(env) {
   const key = String(env.BOT_TOKEN);
@@ -2068,6 +2108,39 @@ export default {
         return jsonResponse({ ok: true, ...out });
       } catch (err) {
         return jsonResponse({ error: 'Firebase отказал: ' + err.message }, 502);
+      }
+    }
+
+    // ===== Почты в сейфе =====
+    // /email/lookup {email} → {ok, telegramId|null} — вход по почте (без личности, с ограничением частоты).
+    // /email/attach {initData|…, email} — привязать свою почту; /email/get {…} — своя почта; /email/detach {…} — отвязать;
+    // /email/migrate {…, after, limit} — перенос старых записей (только Супердоступ).
+    if (url.pathname.startsWith('/email/') && request.method === 'POST') {
+      let body;
+      try { body = await request.json(); } catch { return jsonResponse({ error: 'битый JSON' }, 400); }
+      const op = url.pathname.slice(7);
+      try {
+        if (op === 'lookup') {
+          if (!emailLookupAllowed(request)) return jsonResponse({ error: 'Слишком часто, подождите минуту' }, 429);
+          const uid = await (await getEmailVault(env)).lookup(body.email);
+          return jsonResponse({ ok: true, telegramId: uid || null });
+        }
+        if (!['attach', 'get', 'detach', 'migrate'].includes(op)) return jsonResponse({ error: 'неизвестное действие' }, 404);
+        const verified = await verifyIdentity(body, env);
+        if (!verified.ok) return jsonResponse({ error: 'Проверка личности не прошла: ' + verified.reason }, 401);
+        const ev = await getEmailVault(env);
+        if (op === 'migrate') {
+          if (!isSuperadmin(env, verified.userId, await getRole(verified.userId))) return jsonResponse({ error: 'Только superadmin' }, 403);
+          return jsonResponse({ ok: true, ...(await ev.migrate({ after: typeof body.after === 'string' ? body.after.slice(0, 260) : '', limit: Number(body.limit) || 100 })) });
+        }
+        if (op === 'get') return jsonResponse({ ok: true, email: await ev.getOwn(verified.userId) });
+        if (op === 'detach') { await ev.remove(verified.userId); return jsonResponse({ ok: true }); }
+        const r = await ev.put(verified.userId, body.email);
+        if (!r.ok) return jsonResponse({ error: r.reason === 'taken' ? 'Эта почта уже привязана к другому аккаунту.' : r.reason === 'bad-email' ? 'Некорректная почта.' : 'Нельзя привязать почту к этому аккаунту.', reason: r.reason }, r.reason === 'taken' ? 409 : 400);
+        return jsonResponse({ ok: true });
+      } catch (err) {
+        console.error('email vault:', err && err.message);
+        return jsonResponse({ error: 'Сейф сейчас недоступен, попробуйте позже' }, 502);
       }
     }
 

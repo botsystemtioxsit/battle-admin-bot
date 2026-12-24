@@ -2125,13 +2125,19 @@ export default {
           const uid = await (await getEmailVault(env)).lookup(body.email);
           return jsonResponse({ ok: true, telegramId: uid || null });
         }
-        if (!['attach', 'get', 'detach', 'migrate'].includes(op)) return jsonResponse({ error: 'неизвестное действие' }, 404);
+        if (!['attach', 'get', 'detach', 'migrate', 'purge'].includes(op)) return jsonResponse({ error: 'неизвестное действие' }, 404);
         const verified = await verifyIdentity(body, env);
         if (!verified.ok) return jsonResponse({ error: 'Проверка личности не прошла: ' + verified.reason }, 401);
         const ev = await getEmailVault(env);
         if (op === 'migrate') {
           if (!isSuperadmin(env, verified.userId, await getRole(verified.userId))) return jsonResponse({ error: 'Только superadmin' }, 403);
           return jsonResponse({ ok: true, ...(await ev.migrate({ after: typeof body.after === 'string' ? body.after.slice(0, 260) : '', limit: Number(body.limit) || 100 })) });
+        }
+        if (op === 'purge') { // стереть чужую привязку при удалении профиля — только Супердоступ
+          if (!isSuperadmin(env, verified.userId, await getRole(verified.userId))) return jsonResponse({ error: 'Только superadmin' }, 403);
+          const target = String(body.userId || '');
+          if (!/^\d{1,15}$/.test(target)) return jsonResponse({ error: 'нужен userId (цифры)' }, 400);
+          await ev.remove(target); return jsonResponse({ ok: true });
         }
         if (op === 'get') return jsonResponse({ ok: true, email: await ev.getOwn(verified.userId) });
         if (op === 'detach') { await ev.remove(verified.userId); return jsonResponse({ ok: true }); }

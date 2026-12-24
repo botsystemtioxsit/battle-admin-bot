@@ -57,6 +57,11 @@ t('перенос оставшегося', r.status === 200 && r.body.moved === 
 t('перенесённое находится', (await post('/email/lookup', { email: 'zed@z.io' })).body.telegramId === '300');
 // отвязка
 t('отвязка', (await post('/email/detach', { initData: initData(300) })).body.ok && (await post('/email/lookup', { email: 'new.user@mail.ru' })).body.telegramId === null);
+// стирание при удалении профиля
+await post('/email/attach', { initData: initData(300), email: 'purge.me@x.io' });
+t('purge: обычному нельзя', (await post('/email/purge', { initData: initData(300), userId: '300' })).status === 403);
+t('purge: нужен userId', (await post('/email/purge', { initData: initData(100), userId: 'abc' })).status === 400);
+t('purge: Супердоступ стирает', (await post('/email/purge', { initData: initData(100), userId: '300' })).body.ok && (await post('/email/lookup', { email: 'purge.me@x.io' })).body.telegramId === null);
 // частота
 let last; for (let i = 0; i < 25; i++) last = await post('/email/lookup', { email: 'q' + i + '@x.io' }, '9.9.9.9');
 t('поиск ограничен по частоте (429)', last.status === 429, last);

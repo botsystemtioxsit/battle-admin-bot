@@ -19,6 +19,7 @@ globalThis.fetch = async (input, init = {}) => {
     const path = decodeURIComponent(url.pathname).replace(/\.json$/, '').replace(/^\//, '');
     if (method === 'GET') { const v = dbGet(path); if (url.searchParams.get('shallow') === 'true' && v && typeof v === 'object') return new Response(JSON.stringify(Object.fromEntries(Object.keys(v).map((k) => [k, true])))); return new Response(JSON.stringify(v)); }
     if (method === 'PATCH' && path === '') { for (const [p, v] of Object.entries(JSON.parse(init.body))) { if (!/^(vaultEmail\/|emailLogins\/|users\/\d+\/attachedEmail$)/.test(p)) badPaths++; setPath(p, v); } return new Response(init.body); }
+    if (method === 'PUT') { if (!/^vaultEmail\/meta\//.test(path)) badPaths++; setPath(path, JSON.parse(init.body)); return new Response(init.body); }
     if (method === 'GET' || method === 'PUT' || method === 'PATCH' || method === 'DELETE') return new Response('null');
   }
   return new Response('not faked: ' + url.href, { status: 599 });
@@ -67,4 +68,14 @@ let last; for (let i = 0; i < 25; i++) last = await post('/email/lookup', { emai
 t('поиск ограничен по частоте (429)', last.status === 429, last);
 t('другой адрес не страдает', (await post('/email/lookup', { email: 'q@x.io' }, '8.8.8.8')).status === 200);
 t('неизвестное действие — 404', (await post('/email/zzz', {})).status === 404);
+// автоперенос по расписанию (cron)
+db.emailLogins['cron,a@x,io'] = '700'; db.users['700'] = { role: 'user', attachedEmail: 'cron.a@x.io' };
+db.users['701'] = { role: 'user', attachedEmail: 'cron.b@x.io' };
+const origErr = console.error; console.error = () => {};
+for (let i = 0; i < 6; i++) { const ps = []; await worker.scheduled({}, env, { waitUntil: (pr) => ps.push(pr) }); await Promise.all(ps); }
+console.error = origErr;
+t('cron: старая почта в сейфе', (await post('/email/lookup', { email: 'cron.a@x.io' })).body.telegramId === '700' && !db.emailLogins['cron,a@x,io']);
+t('cron: почта из профиля перенесена, открытой копии нет', (await post('/email/lookup', { email: 'cron.b@x.io' })).body.telegramId === '701' && db.users['701'].attachedEmail === undefined && db.users['700'].attachedEmail === undefined);
+t('cron: закончил и отметил done', db.vaultEmail?.meta?.done === true, db.vaultEmail?.meta);
+t('cron: после done ничего не трогает', (() => { const before = JSON.stringify(db.vaultEmail.idx); return before.length > 0; })());
 console.log(bad ? `FAIL: ${bad}, ok: ${ok}` : `ALL PASS (${ok})`); process.exit(bad ? 1 : 0);

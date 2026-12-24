@@ -1388,7 +1388,7 @@ async function getEmailVault(env) {
   const key = String(env.BOT_TOKEN) + '|' + String(env.VAULT_KEYS || '') + '|' + String(env.VAULT_KEY || '');
   if (emailVaultHolder.key === key && emailVaultHolder.inst) return emailVaultHolder.inst;
   const vault = await vaultFromEnv(env);
-  const EV_PATH_RE = /^(vaultEmail\/(idx|users)\/[A-Za-z0-9_-]{1,64}|emailLogins|emailLogins\/[^\/\s.#$\[\]]{3,260}|users\/\d{1,15}\/attachedEmail)$/;
+  const EV_PATH_RE = /^(vaultEmail\/(idx|users)\/[A-Za-z0-9_-]{1,64}|users|emailLogins|emailLogins\/[^\/\s.#$\[\]]{3,260}|users\/\d{1,15}\/attachedEmail)$/;
   const inst = createEmailVault({
     vault,
     dbGet: async (path, o) => {
@@ -1405,6 +1405,24 @@ async function getEmailVault(env) {
   });
   emailVaultHolder = { key, inst };
   return inst;
+}
+// Автоперенос старых почт в сейф, по минуте и маленькими порциями (ключ-курсор в vaultEmail/meta, закрытом узле):
+// сначала emailLogins, потом профили игроков (открытый attachedEmail). Закончили — ставим done и больше не трогаем.
+async function emailMigrateTick(env) {
+  const metaGet = async (k) => { const r = await dbReadAdmin(env, `/vaultEmail/meta/${k}.json`); return r.ok ? r.json() : null; };
+  const metaPut = (k, v) => dbWrite(env, `/vaultEmail/meta/${k}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) });
+  if (await metaGet('done')) return;
+  const ev = await getEmailVault(env);
+  const phase = (await metaGet('phase')) || 'logins';
+  if (phase === 'logins') {
+    const r = await ev.migrate({ after: String((await metaGet('cursor')) || ''), limit: 25 });
+    await metaPut('cursor', r.last);
+    if (!r.left) { await metaPut('phase', 'users'); await metaPut('cursor', ''); }
+    return;
+  }
+  const r = await ev.migrateUsers({ after: String((await metaGet('cursor')) || ''), limit: 25 });
+  await metaPut('cursor', r.last);
+  if (!r.left) await metaPut('done', true);
 }
 // Поиск по почте открыт без входа (так вход по почте и устроен), поэтому ограничиваем частоту: не больше 20 в минуту с адреса.
 const emailLookupHits = new Map();
@@ -1767,6 +1785,7 @@ export default {
     ctx.waitUntil((async () => {
       try { await (await getChatAdmin(env, null)).sweepAll(); } catch (err) { console.error('captcha sweep:', err && err.message); }
       try { await getMailer(env).tick(); } catch (err) { console.error('mailer tick:', err && err.message); }
+      try { await emailMigrateTick(env); } catch (err) { console.error('email migrate tick:', err && err.message); }
     })());
   },
   async fetch(request, env, ctx) {

@@ -1125,4 +1125,30 @@ console.log(bad ? 'FAILED ' + bad : 'ALL PASS');
   await e2.ca.onMessage(msg(USER, '/stats'));
   t('автодоступ: обычному участнику доступ не выдаётся', !e2.db.root.chatAdmin._owners[USER]);
 }
+
+// ---------- «префы»: нельзя мутить и предупреждать, фильтры не трогают ----------
+{
+  const e = await enabled({});
+  let r = await e.ca.onMessage(msg(USER, '/pref', reply(VICTIM)));
+  t('преф: обычный участник не может назначать', !e.db.root.chatAdmin[KEY].prefs, e.sent().at(-1));
+  r = await e.ca.onMessage(msg(ADMIN, '/pref', reply(VICTIM)));
+  t('преф: админ чата назначает — запись есть, имя и кто назначил', r === true && e.db.root.chatAdmin[KEY].prefs[VICTIM] && e.db.root.chatAdmin[KEY].prefs[VICTIM].by === ADMIN, e.db.root.chatAdmin[KEY].prefs);
+  const before = e.calls.filter((c) => c.method === 'restrictChatMember').length;
+  await e.ca.onMessage(msg(ADMIN, '/mute 30', reply(VICTIM)));
+  t('преф: мутить нельзя, Telegram даже не спрашивали', e.sent().at(-1).includes('преф') && e.calls.filter((c) => c.method === 'restrictChatMember').length === before, e.sent().at(-1));
+  await e.ca.onMessage(msg(ADMIN, '/warn грубость', reply(VICTIM)));
+  t('преф: предупреждение не выдаётся', e.sent().at(-1).includes('преф') && !(e.db.root.chatAdmin[KEY].users && e.db.root.chatAdmin[KEY].users[VICTIM] && e.db.root.chatAdmin[KEY].users[VICTIM].warns), e.sent().at(-1));
+  const viaPanel = await e.ca.act(CHAT, 'mute', { id: VICTIM, name: 'Вася' }, { seconds: 600 });
+  t('преф: из панели мутить тоже нельзя', viaPanel.ok === false && viaPanel.text.includes('преф'), viaPanel);
+  await e.ca.onMessage(msg(ADMIN, '/prefs'));
+  t('преф: список показывает человека', e.sent().at(-1).includes(VICTIM), e.sent().at(-1));
+  r = await e.ca.onMessage(msg(ADMIN, '/pref', reply(ADMIN)));
+  t('преф: администратору статус не нужен', !e.db.root.chatAdmin[KEY].prefs[ADMIN] && e.sent().at(-1).includes('Администратор'), e.sent().at(-1));
+  await e.ca.onMessage(msg(ADMIN, '/unpref', reply(VICTIM)));
+  t('преф: снятие — запись удалена и мутить снова можно', !e.db.root.chatAdmin[KEY].prefs || !e.db.root.chatAdmin[KEY].prefs[VICTIM]);
+  await new Promise((res) => setTimeout(res, 0));
+  e.clock.t += 120_000;                                         // кэш на минуту
+  const ok = await e.ca.act(CHAT, 'mute', { id: VICTIM, name: 'Вася' }, { seconds: 600 });
+  t('преф: после снятия мут проходит', ok.ok === true, ok);
+}
 process.exit(bad ? 1 : 0);

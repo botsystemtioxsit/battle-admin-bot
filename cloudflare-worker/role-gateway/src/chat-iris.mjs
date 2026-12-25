@@ -69,6 +69,7 @@ export function createIris(h) {
     const words = wordList(cfg.words);
     if (!cfg.flood && !cfg.noFwd && !cfg.newbieLinks && !words.length) return false;
     if (await ctx.isAdmin()) return false;
+    if (ctx.isPref && (await ctx.isPref())) return false;       // «преф» — фильтры его не трогают
 
     // пересылки
     if (cfg.noFwd && isForward(msg)) {

@@ -197,6 +197,22 @@ export function createChatAdmin(deps) {
   const metaCache = new Map(); // chatKey → { at, meta }
   const adminCache = new Map(); // chatKey:userId → { at, ok }
   const noticeAt = new Map(); // chatKey → мс последнего замечания про ссылки
+  const prefCache = new Map(); // chatKey:userId → { at, ok }
+
+  // «Преф» — человек без полномочий (банить и управлять чатом он не может), но с защитой: его нельзя мутить и давать ему
+  // предупреждения, и автоматические фильтры (антифлуд, слова, ссылки, пересылки, проверка «я не бот») его не трогают.
+  // Список ведут администраторы чата (/pref, /unpref, /prefs); лежит в закрытом узле chatAdmin/<чат>/prefs/<id>.
+  async function isPref(chatId, userId) {
+    const chatKey = chatKeyOf(chatId);
+    if (!chatKey || !userKeyOf(userId)) return false;
+    const k = chatKey + ':' + userId;
+    const hit = prefCache.get(k);
+    if (hit && now() - hit.at < 60_000) return hit.ok;
+    const v = await deps.dbGet(`chatAdmin/${chatKey}/prefs/${userId}`).catch(() => null);
+    const ok = !!v;
+    prefCache.set(k, { at: now(), ok });
+    return ok;
+  }
   const sweepAt = new Map(); // chatKey → мс последней проверки «кого пора выгнать» (не чаще раза в 30 с на чат)
   let bannedCache = { at: 0, set: new Set() }; // id людей из «бана везде», раз в минуту перечитывается
   const META_TTL = 2 * 60 * 1000;
@@ -526,6 +542,7 @@ export function createChatAdmin(deps) {
     if (ev.how === 'request') return false; // заявку уже одобрил администратор
     if (ev.how === 'added' && ev.by && await isChatAdmin(chat.id, ev.by.id)) return false; // добавил администратор
     if (await deps.dbGet(`chatAdmin/${chatKey}/users/${uid}/verifiedAt`).catch(() => null)) return false; // уже проходил проверку
+    if (await isPref(chat.id, uid)) return false; // преф — без проверки
     const r = await deps.tg('restrictChatMember', { chat_id: chat.id, user_id: Number(user.id), permissions: ALL_FALSE, use_independent_chat_permissions: true });
     if (!r.ok) return false;
     const secs = captchaSecOf(cfg);
@@ -823,6 +840,27 @@ export function createChatAdmin(deps) {
   }
 
   // Действие модерации. Одно и то же из команд в чате и из панели (actor — кто просил). Возвращает { ok, text }.
+  async function setPref(chatId, chatKey, t, on, actor) {
+    if (!t || !userKeyOf(t.id)) return { ok: false, text: 'Не понял, кому.' };
+    if (on) {
+      if (owners.has(String(t.id)) || String(t.id) === String(deps.botId)) return { ok: false, text: 'Владельцу проекта и боту статус не нужен: их и так не трогают.' };
+      const st = await memberStatus(chatId, t.id);
+      if (st === 'creator' || st === 'administrator') return { ok: false, text: 'Администраторов и так нельзя мутить или предупреждать — статус «преф» им не нужен.' };
+      await deps.dbUpdate({ [`chatAdmin/${chatKey}/prefs/${t.id}`]: { name: cleanText(t.name, 60), at: now(), by: actor && actor.id ? String(actor.id) : null } });
+    } else {
+      await deps.dbUpdate({ [`chatAdmin/${chatKey}/prefs/${t.id}`]: null });
+    }
+    prefCache.delete(chatKey + ':' + t.id);
+    await logMod(chatKey, actor, on ? 'pref' : 'unpref', t, '');
+    return { ok: true, text: on ? `🛡 ${t.name} теперь «преф»: его нельзя мутить и выдавать предупреждения, фильтры его не трогают. Полномочий на управление чатом статус не даёт.` : `${t.name} больше не «преф».` };
+  }
+  async function prefsText(chatKey) {
+    const all = await deps.dbGet(`chatAdmin/${chatKey}/prefs`).catch(() => null);
+    const rows = all && typeof all === 'object' ? Object.entries(all).filter(([id, v]) => userKeyOf(id) && v) : [];
+    if (!rows.length) return '🛡 Список «префов» пуст. Назначить: /pref ответом на сообщение человека.';
+    return '🛡 «Префы» (их нельзя мутить и выдавать им предупреждения):\n' + rows.slice(0, 60).map(([id, v]) => `• ${cleanText(v && v.name ? v.name : id, 60)} · ${id}`).join('\n');
+  }
+
   async function act(chatId, action, target, opts = {}, actor = { id: null, name: 'панель' }) {
     const chatKey = chatKeyOf(chatId);
     if (!chatKey) return { ok: false, text: 'Неверный чат.' };
@@ -833,6 +871,7 @@ export function createChatAdmin(deps) {
       const st = await memberStatus(chatId, t.id);
       if (st === 'creator' || st === 'administrator') return { ok: false, text: 'Это администратор чата — нельзя.' };
     }
+    if (t && (action === 'mute' || action === 'warn') && (await isPref(chatId, t.id))) return { ok: false, text: 'У этого человека статус «преф»: его нельзя мутить и выдавать ему предупреждения. Снять статус: /unpref.' };
     const fail = (r) => ({ ok: false, text: explainTgError(r && r.description) });
     const who = t ? t.name : '';
     if (action === 'ban') {
@@ -960,6 +999,7 @@ export function createChatAdmin(deps) {
     '/stats — статистика · /top — активные · /joins — кто и как заходил',
     '/ban, /unban, /kick, /mute [30 | 2 часа | полчаса | 1д], /unmute — ответом на сообщение (или по числовому id)',
     '/warn, /unwarn — предупреждения · /del — удалить сообщение · /pin, /unpin',
+    '/pref, /unpref, /prefs — «префы»: люди, которых нельзя мутить и предупреждать (управлять чатом они не могут)',
     '/settings, /set, /setwelcome, /setrules — настройки · /rules — правила',
     'Карма: ответьте «+» или «спасибо» — человеку плюс к карме; /karma, /topkarma',
     'Игры (включить: /set games on): /daily, /balance, /gift 50, /flip 10, /topcoins',
@@ -1232,7 +1272,7 @@ export function createChatAdmin(deps) {
     }
 
     // «Ирис»: карма, антифлуд, фильтр слов, пересылки, ссылки новичков — для обычных сообщений (не команд)
-    const irisCtx = { chat, chatKey, meta, cfg, msg, cmd, fromId, tmp, say: (text) => say(chat.id, text), setCfg: (k, v) => setCfg(chatKey, meta, k, v), isAdmin: () => (fromId ? isChatAdmin(chat.id, fromId) : false) };
+    const irisCtx = { chat, chatKey, meta, cfg, msg, cmd, fromId, tmp, say: (text) => say(chat.id, text), setCfg: (k, v) => setCfg(chatKey, meta, k, v), isPref: () => (fromId ? isPref(chat.id, fromId) : false), isAdmin: () => (fromId ? isChatAdmin(chat.id, fromId) : false) };
     // служебные сообщения (вошёл/вышел) — убрать, если включено
     if (cfg.cleanup && (msg.new_chat_members || msg.left_chat_member)) { await deps.tg('deleteMessage', { chat_id: chat.id, message_id: msg.message_id }); return true; }
     if (!msg.from || msg.from.is_bot || msg.sender_chat || !fromId) return false;
@@ -1255,7 +1295,7 @@ export function createChatAdmin(deps) {
 
     // ссылки у обычных участников
     if (!cmd && cfg.links && (msg.entities || msg.caption_entities || []).some((e) => e.type === 'url' || e.type === 'text_link')) {
-      if (!(await isChatAdmin(chat.id, fromId))) {
+      if (!(await isChatAdmin(chat.id, fromId)) && !(await isPref(chat.id, fromId))) {
         const r = await deps.tg('deleteMessage', { chat_id: chat.id, message_id: msg.message_id });
         if (r.ok && now() - (noticeAt.get(chatKey) || 0) > 60_000) { noticeAt.set(chatKey, now()); await tmp('Ссылки в этом чате может отправлять только администрация.'); }
         return true;
@@ -1264,7 +1304,7 @@ export function createChatAdmin(deps) {
 
     if (!cmd) return false;
     const publicCmds = ['rules', 'help'];
-    const adminCmds = ['gban', 'ungban', 'stats', 'top', 'joins', 'ban', 'unban', 'kick', 'mute', 'unmute', 'warn', 'unwarn', 'del', 'pin', 'unpin', 'settings', 'set', 'setwelcome', 'setrules', 'all', 'everyone', 'tagall'];
+    const adminCmds = ['pref', 'unpref', 'prefs', 'gban', 'ungban', 'stats', 'top', 'joins', 'ban', 'unban', 'kick', 'mute', 'unmute', 'warn', 'unwarn', 'del', 'pin', 'unpin', 'settings', 'set', 'setwelcome', 'setrules', 'all', 'everyone', 'tagall'];
     if (warns.handles(cmd.name)) return warns.onCommand(irisCtx);
     if (iris.handles(cmd.name)) return iris.onCommand(irisCtx);
     if (!publicCmds.includes(cmd.name) && !adminCmds.includes(cmd.name)) return false; // чужая команда (например /call) — дальше по цепочке
@@ -1282,6 +1322,13 @@ export function createChatAdmin(deps) {
       return true;
     }
 
+    if (cmd.name === 'prefs') { await say(chat.id, await prefsText(chatKey)); return true; }
+    if (cmd.name === 'pref' || cmd.name === 'unpref') {
+      const tg = await resolveTarget(msg, cmd.args);
+      if (!tg) { await tmp('Ответьте этой командой на сообщение человека (или укажите его числовой id).'); return true; }
+      const r = await setPref(chat.id, chatKey, { id: tg.id, name: tg.name }, cmd.name === 'pref', actor);
+      await tmp(r.text); return true;
+    }
     if (cmd.name === 'all' || cmd.name === 'everyone' || cmd.name === 'tagall') return callEveryone(chat, chatKey, meta, msg, cmd, fromId, tmp);
     if (cmd.name === 'stats') { await say(chat.id, await statsText(chat.id, chatKey, chat.title, cfg.tz)); return true; }
     if (cmd.name === 'top') { await say(chat.id, await topText(chatKey)); return true; }

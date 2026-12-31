@@ -23,6 +23,7 @@ import { createChatAdmin, chatKeyOf, userKeyOf, cleanText as chatCleanText, CFG_
 import { createMailer } from './mailer.mjs';
 import { vaultFromEnv } from './vault.mjs';
 import { createEmailVault } from './email-vault.mjs';
+import { RECORDER_ID_RE, RECORDER_MAX_PAIRED, REPORT_MIN_INTERVAL_MS, REPORT_MAX_BODY, parseKey, cleanName, cleanReport, linkStatus } from './recorder-link.mjs';
 
 const FIREBASE_DB_URL = 'https://zolotaya-kletka-default-rtdb.firebaseio.com';
 const GITHUB_OWNER = 'botsystemtioxsit';
@@ -2212,6 +2213,79 @@ export default {
             ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: 'true' }
             : { method: 'DELETE' });
           if (!res.ok) return jsonResponse({ error: 'Firebase отказал: HTTP ' + res.status }, 502);
+          return jsonResponse({ ok: true });
+        }
+        return jsonResponse({ error: 'неизвестное действие' }, 400);
+      } catch (err) {
+        return jsonResponse({ error: 'Не вышло: ' + String((err && err.message) || err).slice(0, 120) }, 502);
+      }
+    }
+
+    // Ghost Shell Recorder ↔ Терминал. Программа на компьютере владельца шлёт состояние и последние строки журнала, панель (Супердоступ) их показывает.
+    // Личность программы — секрет из ключа связи (в базе лежит только sha256 секрета); узлы recorders и recorderReports правилами закрыты, пишет только Worker.
+    if (url.pathname === '/recorder-report' && request.method === 'POST') {
+      if (Number(request.headers.get('content-length') || 0) > REPORT_MAX_BODY) return jsonResponse({ error: 'слишком большой отчёт' }, 413);
+      let raw;
+      try { raw = await request.text(); } catch { return jsonResponse({ error: 'не прочитать запрос' }, 400); }
+      if (raw.length > REPORT_MAX_BODY) return jsonResponse({ error: 'слишком большой отчёт' }, 413);
+      let body;
+      try { body = JSON.parse(raw); } catch { return jsonResponse({ error: 'битый JSON' }, 400); }
+      const id = String((body && body.id) || '');
+      const secret = String((body && body.secret) || '').toLowerCase();
+      const denied = () => jsonResponse({ error: 'ключ связи не принят — подключите программу в Терминале заново' }, 401);
+      if (!RECORDER_ID_RE.test(id) || !/^[0-9a-f]{32,64}$/.test(secret)) return denied();
+      try {
+        const rec = await readAdminJson(env, `/recorders/${id}.json`, false);
+        if (!rec || typeof rec.h !== 'string' || !safeEqualHex(await sha256Hex(secret), rec.h)) return denied();
+        const last = Number(await readAdminJson(env, `/recorderReports/${id}/at.json`, false)) || 0;
+        const now = Date.now();
+        if (now - last < REPORT_MIN_INTERVAL_MS) return jsonResponse({ error: 'слишком часто — подождите 15 секунд' }, 429);
+        const rep = cleanReport(body);
+        if (!rep) return jsonResponse({ error: 'в отчёте нет ни состояния, ни строк' }, 400);
+        const res = await dbWrite(env, `/recorderReports/${id}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ at: now, ...rep }) });
+        if (!res.ok) return jsonResponse({ error: 'Firebase отказал: HTTP ' + res.status }, 502);
+        return jsonResponse({ ok: true });
+      } catch (err) {
+        return jsonResponse({ error: 'Не вышло: ' + String((err && err.message) || err).slice(0, 120) }, 502);
+      }
+    }
+
+    // Подключить программу по ключу, посмотреть отчёты, отвязать — только Супердоступ.
+    if (url.pathname === '/recorder-link' && request.method === 'POST') {
+      let body;
+      try { body = await request.json(); } catch { return jsonResponse({ error: 'битый JSON' }, 400); }
+      const verified = await verifyIdentity(body, env);
+      if (!verified.ok) return jsonResponse({ error: 'Проверка личности не прошла: ' + verified.reason }, 401);
+      const requesterRole = await getRole(verified.userId);
+      if (!isSuperadmin(env, verified.userId, requesterRole)) return jsonResponse({ error: 'Только superadmin' }, 403);
+      try {
+        const recs = (await readAdminJson(env, '/recorders.json', false)) || {};
+        if (body.action === 'list') {
+          const reps = (await readAdminJson(env, '/recorderReports.json', false)) || {};
+          const now = Date.now();
+          const items = Object.entries(recs).filter(([id, v]) => RECORDER_ID_RE.test(id) && v && typeof v === 'object').map(([id, v]) => {
+            const r = reps[id] && typeof reps[id] === 'object' ? reps[id] : {};
+            return { id, name: cleanName(v.name), pairedAt: Number(v.at) || 0, lastAt: Number(r.at) || 0, status: linkStatus(Number(r.at), now),
+              ver: typeof r.ver === 'string' ? r.ver : '', state: typeof r.state === 'string' ? r.state : '', lines: Array.isArray(r.lines) ? r.lines.filter((x) => typeof x === 'string') : [] };
+          });
+          return jsonResponse({ ok: true, now, items });
+        }
+        if (body.action === 'pair') {
+          const k = parseKey(body.key);
+          if (!k) return jsonResponse({ error: 'Это не похоже на ключ связи: нужно «16 знаков, точка, ещё знаки» — скопируйте его из окна программы кнопкой «Скопировать ключ».' }, 400);
+          if (recs[k.id]) return jsonResponse({ error: 'Эта программа уже подключена' }, 400);
+          if (Object.keys(recs).length >= RECORDER_MAX_PAIRED) return jsonResponse({ error: 'Подключено уже ' + RECORDER_MAX_PAIRED + ' программ — отвяжите ненужную' }, 400);
+          const res = await dbWrite(env, `/recorders/${k.id}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ h: await sha256Hex(k.secret), name: cleanName(body.name), at: Date.now() }) });
+          if (!res.ok) return jsonResponse({ error: 'Firebase отказал: HTTP ' + res.status }, 502);
+          return jsonResponse({ ok: true, id: k.id });
+        }
+        if (body.action === 'unpair') {
+          const id = String(body.id || '');
+          if (!RECORDER_ID_RE.test(id)) return jsonResponse({ error: 'неверный номер' }, 400);
+          for (const p of [`/recorders/${id}.json`, `/recorderReports/${id}.json`]) {
+            const res = await dbWrite(env, p, { method: 'DELETE' });
+            if (!res.ok) return jsonResponse({ error: 'Firebase отказал: HTTP ' + res.status }, 502);
+          }
           return jsonResponse({ ok: true });
         }
         return jsonResponse({ error: 'неизвестное действие' }, 400);
